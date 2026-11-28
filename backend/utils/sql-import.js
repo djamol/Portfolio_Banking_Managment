@@ -424,7 +424,8 @@ function createLookupCache() {
     investmentTypes: new Map(),
     subTypes: new Map(),
     invCategories: new Map(),
-    schemes: new Map()
+    schemes: new Map(),
+    tableColumns: new Map()
   };
 }
 
@@ -845,6 +846,68 @@ async function tryNormalizedInsert(connection, statement, cache, normalizedSchem
   return null;
 }
 
+async function getTableColumnSet(connection, cache, tableName) {
+  if (cache.tableColumns.has(tableName)) return cache.tableColumns.get(tableName);
+  const physical = (LOGICAL_BASE[tableName] && await tableExists(connection, LOGICAL_BASE[tableName]))
+    ? LOGICAL_BASE[tableName]
+    : tableName;
+  if (!(await tableExists(connection, physical))) {
+    cache.tableColumns.set(tableName, null);
+    return null;
+  }
+  const [rows] = await connection.query(
+    `SELECT COLUMN_NAME AS name
+     FROM information_schema.columns
+     WHERE table_schema = DATABASE() AND table_name = ?`,
+    [physical]
+  );
+  const set = new Set(rows.map((r) => r.name));
+  cache.tableColumns.set(tableName, set);
+  return set;
+}
+
+function escapeSqlLiteral(value) {
+  if (value === null || value === undefined) return 'NULL';
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'boolean') return value ? '1' : '0';
+  return `'${String(value).replace(/\\/g, '\\\\').replace(/'/g, "''")}'`;
+}
+
+/**
+ * Drop columns that are not on the target table (e.g. synthetic export `pf_id`
+ * from portfolio-scoped SELECTs) so history/txn inserts can succeed.
+ */
+async function scrubInsertUnknownColumns(connection, statement, cache) {
+  const parsed = parseInsertStatement(statement);
+  if (!parsed) return statement;
+  // Normalized banking/investments inserts are handled separately.
+  if (LOGICAL_BASE[parsed.table] && await tableExists(connection, LOGICAL_BASE[parsed.table])) {
+    return statement;
+  }
+  const allowed = await getTableColumnSet(connection, cache, parsed.table);
+  if (!allowed) return statement;
+
+  const keepCols = parsed.columns.filter((c) => allowed.has(c));
+  if (keepCols.length === parsed.columns.length) return statement;
+  if (!keepCols.length) {
+    throw new Error(`INSERT into \`${parsed.table}\` has no columns that exist on the target table`);
+  }
+
+  const batches = [];
+  const batchSize = 100;
+  for (let i = 0; i < parsed.rows.length; i += batchSize) {
+    const slice = parsed.rows.slice(i, i + batchSize);
+    const values = slice.map((row) => {
+      const vals = keepCols.map((col) => escapeSqlLiteral(row[col]));
+      return `(${vals.join(', ')})`;
+    });
+    batches.push(
+      `INSERT INTO \`${parsed.table}\` (${keepCols.map((c) => `\`${c}\``).join(', ')}) VALUES\n${values.join(',\n')}`
+    );
+  }
+  return batches;
+}
+
 async function importDatabaseSql(pool, sqlText, { freshInstall = false } = {}) {
   if (!sqlText || !String(sqlText).trim()) {
     throw new Error('SQL content is empty');
@@ -897,7 +960,18 @@ async function importDatabaseSql(pool, sqlText, { freshInstall = false } = {}) {
           executed += 1;
           continue;
         }
-        await connection.query(statement);
+
+        let toRun = statement;
+        if (/^INSERT\s+/i.test(normalized)) {
+          toRun = await scrubInsertUnknownColumns(connection, statement, lookupCache);
+        }
+        if (Array.isArray(toRun)) {
+          for (const part of toRun) {
+            await connection.query(part);
+          }
+        } else {
+          await connection.query(toRun);
+        }
         executed++;
       } catch (error) {
         if (!freshInstall && /Duplicate entry/i.test(error.message)) {
@@ -914,6 +988,24 @@ async function importDatabaseSql(pool, sqlText, { freshInstall = false } = {}) {
             }
           } catch (rewriteErr) {
             errors.push(rewriteErr.message);
+            continue;
+          }
+        }
+        // Unknown-column dumps (e.g. pf_id): scrub and retry once.
+        if (/Unknown column/i.test(error.message) && /^INSERT\s+/i.test(normalized)) {
+          try {
+            const scrubbed = await scrubInsertUnknownColumns(connection, statement, lookupCache);
+            if (Array.isArray(scrubbed)) {
+              for (const part of scrubbed) await connection.query(part);
+            } else if (scrubbed !== statement) {
+              await connection.query(scrubbed);
+            } else {
+              throw error;
+            }
+            executed += 1;
+            continue;
+          } catch (scrubErr) {
+            errors.push(scrubErr.message);
             continue;
           }
         }

@@ -1,18 +1,22 @@
 const { isMongoDb, getPool } = require('../config/index');
 const mongoStore = require('../db/mongo-store');
+const { runUnrestricted } = require('./portfolio-scope');
 
+/** Parents before children so restores stay readable even with FK checks on. */
 const TABLES = [
-  'bank_accounts',
-  'bank_budgets',
-  'bank_category_rules',
-  'bank_transactions',
-  'investment_history',
-  'investment_transactions', 
-  'investments',
+  'sub_type_names',
   'sub_type_categories',
-  'sub_type_names'
+  'investments',
+  'investment_history',
+  'investment_transactions',
+  'bank_accounts',
+  'bank_category_rules',
+  'bank_budgets',
+  'bank_transactions'
 ];
 
+/** Synthetic columns injected by portfolio-scoped SELECTs — never dump these. */
+const EXPORT_SKIP_COLUMNS = new Set(['pf_id', '_id']);
 
 function escapeSqlValue(value) {
   if (value === null || value === undefined) {
@@ -37,7 +41,7 @@ function escapeSqlValue(value) {
 function normalizeRowForSql(row) {
   const out = {};
   for (const [key, value] of Object.entries(row)) {
-    if (key === '_id') continue;
+    if (EXPORT_SKIP_COLUMNS.has(key)) continue;
     if (value instanceof Date) {
       out[key] = value;
     } else if (value && typeof value === 'object' && value.$date) {
@@ -54,7 +58,7 @@ function buildInsertStatement(table, rows) {
     return `-- No data for table \`${table}\`\n`;
   }
 
-  const columns = Object.keys(rows[0]);
+  const columns = Object.keys(rows[0]).filter((c) => !EXPORT_SKIP_COLUMNS.has(c));
   const columnList = columns.map((c) => `\`${c}\``).join(', ');
   const valueGroups = rows.map((row) => {
     const values = columns.map((col) => escapeSqlValue(row[col]));
@@ -71,9 +75,29 @@ function buildInsertStatement(table, rows) {
   return chunks.join('\n\n') + '\n';
 }
 
+async function listTableColumns(pool, table) {
+  const [rows] = await pool.query(
+    `SELECT COLUMN_NAME AS name
+     FROM information_schema.columns
+     WHERE table_schema = DATABASE() AND table_name = ?
+     ORDER BY ORDINAL_POSITION`,
+    [table]
+  );
+  return rows.map((r) => r.name).filter((name) => !EXPORT_SKIP_COLUMNS.has(name));
+}
+
 async function fetchMysqlRows(pool, table) {
-  const [rows] = await pool.query(`SELECT * FROM \`${table}\``);
-  return rows;
+  // Bypass portfolio scope so child tables don't gain synthetic join columns (pf_id).
+  return runUnrestricted(async () => {
+    const columns = await listTableColumns(pool, table);
+    if (!columns.length) {
+      const [rows] = await pool.query(`SELECT * FROM \`${table}\``);
+      return rows.map(normalizeRowForSql);
+    }
+    const selectList = columns.map((c) => `\`${c}\``).join(', ');
+    const [rows] = await pool.query(`SELECT ${selectList} FROM \`${table}\``);
+    return rows.map(normalizeRowForSql);
+  });
 }
 
 async function fetchMongoRows(table) {

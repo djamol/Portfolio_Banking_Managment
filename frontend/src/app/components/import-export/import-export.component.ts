@@ -424,12 +424,25 @@ export class ImportExportComponent implements OnInit {
             const counts = result.tableCounts
               ? Object.entries(result.tableCounts).map(([t, c]) => `${t}: ${c}`).join(', ')
               : '';
-            this.showMessage(
-              `${response.message || 'SQL import completed.'} Rows — ${counts}`,
-              result.errors?.length ? 'info' : 'success'
-            );
-            if (result.errors?.length) {
+            const hist = result.tableCounts?.investment_history;
+            const warn = Array.isArray(result.errors) ? result.errors : [];
+            if (warn.length) {
+              const sample = warn.slice(0, 3).join(' | ');
+              this.showMessage(
+                `SQL import finished with ${warn.length} statement error(s). ${sample}${warn.length > 3 ? '…' : ''} Rows — ${counts}`,
+                'error'
+              );
               console.warn('SQL import warnings:', result.errors);
+            } else if (hist === 0) {
+              this.showMessage(
+                `SQL import completed but investment_history is empty — Asset Tracker will stay blank. Rows — ${counts}`,
+                'error'
+              );
+            } else {
+              this.showMessage(
+                `${response.message || 'SQL import completed.'} Rows — ${counts}`,
+                'success'
+              );
             }
           } else {
             this.showMessage('SQL import failed: ' + (response.error || 'Unknown error'), 'error');
