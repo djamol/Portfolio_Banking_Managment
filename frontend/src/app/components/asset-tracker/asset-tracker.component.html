@@ -686,16 +686,20 @@
               class="hm-cell"
               *ngFor="let cell of yearRow.cells"
               [ngClass]="cell.intensityClass"
-              [title]="cell.title"
-              [attr.aria-label]="cell.title">
+              [title]="cell.title + (cell.changePercent !== null ? ' · Click for holding changes' : '')"
+              [attr.aria-label]="cell.title"
+              [disabled]="cell.changePercent === null"
+              (click)="openHeatmapPeriod(cell, $event)">
               <ng-container *ngTemplateOutlet="heatCell; context: { $implicit: cell }"></ng-container>
             </button>
             <button
               type="button"
               class="hm-cell hm-yearly-cell"
               [ngClass]="yearRow.yearly.intensityClass"
-              [title]="yearRow.yearly.title"
-              [attr.aria-label]="yearRow.yearly.title">
+              [title]="yearRow.yearly.title + (yearRow.yearly.changePercent !== null ? ' · Click for holding changes' : '')"
+              [attr.aria-label]="yearRow.yearly.title"
+              [disabled]="yearRow.yearly.changePercent === null"
+              (click)="openHeatmapPeriod(yearRow.yearly, $event)">
               <ng-container *ngTemplateOutlet="heatCell; context: { $implicit: yearRow.yearly }"></ng-container>
             </button>
           </ng-container>
@@ -721,7 +725,7 @@
       <div class="table-header">
         <div>
           <h3>Monthly Performance Report</h3>
-          <p class="chart-hint">Previous month-end vs this month-end book</p>
+          <p class="chart-hint">Previous month-end vs this month-end book. Click Change to see which holdings moved.</p>
         </div>
         <button type="button" class="sort-btn" (click)="exportMonthlyCsv()">Export monthly CSV</button>
       </div>
@@ -749,11 +753,27 @@
               <td class="num muted">{{ m.snapshotCount }}</td>
               <td class="num" [title]="formatFullInr(m.startAmount)">{{ getIndianBreakdown(m.startAmount).primaryDisplay }}</td>
               <td class="num amount-cell" [title]="formatFullInr(m.endAmount)">{{ getIndianBreakdown(m.endAmount).primaryDisplay }}</td>
-              <td class="num" [class.positive]="isPositive(m.change)" [class.negative]="isNegative(m.change)">
-                {{ formatSignedAmount(m.change) }}
+              <td class="num">
+                <button
+                  type="button"
+                  class="change-link"
+                  [class.positive]="isPositive(m.change)"
+                  [class.negative]="isNegative(m.change)"
+                  title="Show holdings that changed in {{ m.monthLabel }}"
+                  (click)="openMonthlyPeriodChange(m, $event)">
+                  {{ formatSignedAmount(m.change) }}
+                </button>
               </td>
-              <td class="num" [class.positive]="isPositive(m.changePercent)" [class.negative]="isNegative(m.changePercent)">
-                {{ isPositive(m.changePercent) ? '+' : '' }}{{ m.changePercent | number:'1.2-2' }}%
+              <td class="num">
+                <button
+                  type="button"
+                  class="change-link"
+                  [class.positive]="isPositive(m.changePercent)"
+                  [class.negative]="isNegative(m.changePercent)"
+                  title="Show holdings that changed in {{ m.monthLabel }}"
+                  (click)="openMonthlyPeriodChange(m, $event)">
+                  {{ isPositive(m.changePercent) ? '+' : '' }}{{ m.changePercent | number:'1.2-2' }}%
+                </button>
               </td>
               <td class="num positive">{{ m.bestPercent | number:'1.2-2' }}%</td>
               <td class="num negative">{{ m.worstPercent | number:'1.2-2' }}%</td>
@@ -768,7 +788,7 @@
       <div class="table-header">
         <div>
           <h3>Yearly Performance Report</h3>
-          <p class="chart-hint">Prior Dec 31 book vs this year-end book</p>
+          <p class="chart-hint">Prior Dec 31 book vs this year-end book. Click Change to see which holdings moved.</p>
         </div>
         <button type="button" class="sort-btn" (click)="exportYearlyCsv()">Export yearly CSV</button>
       </div>
@@ -792,11 +812,27 @@
               <td class="num muted">{{ y.snapshotCount }}</td>
               <td class="num" [title]="formatFullInr(y.startAmount)">{{ getIndianBreakdown(y.startAmount).primaryDisplay }}</td>
               <td class="num" [title]="formatFullInr(y.endAmount)">{{ getIndianBreakdown(y.endAmount).primaryDisplay }}</td>
-              <td class="num" [class.positive]="isPositive(y.change)" [class.negative]="isNegative(y.change)">
-                {{ formatSignedAmount(y.change) }}
+              <td class="num">
+                <button
+                  type="button"
+                  class="change-link"
+                  [class.positive]="isPositive(y.change)"
+                  [class.negative]="isNegative(y.change)"
+                  title="Show holdings that changed in {{ y.year }}"
+                  (click)="openYearlyPeriodChange(y, $event)">
+                  {{ formatSignedAmount(y.change) }}
+                </button>
               </td>
-              <td class="num" [class.positive]="isPositive(y.changePercent)" [class.negative]="isNegative(y.changePercent)">
-                {{ isPositive(y.changePercent) ? '+' : '' }}{{ y.changePercent | number:'1.2-2' }}%
+              <td class="num">
+                <button
+                  type="button"
+                  class="change-link"
+                  [class.positive]="isPositive(y.changePercent)"
+                  [class.negative]="isNegative(y.changePercent)"
+                  title="Show holdings that changed in {{ y.year }}"
+                  (click)="openYearlyPeriodChange(y, $event)">
+                  {{ isPositive(y.changePercent) ? '+' : '' }}{{ y.changePercent | number:'1.2-2' }}%
+                </button>
               </td>
               <td class="num positive">{{ y.bestPercent | number:'1.2-2' }}%</td>
               <td class="num negative">{{ y.worstPercent | number:'1.2-2' }}%</td>
@@ -903,5 +939,198 @@
 
   <div *ngIf="!loading && !errorMessage && !stats && !filterEmptyMessage" class="empty-state card">
     No snapshot dates found. Add investment history entries to see asset tracking analytics.
+  </div>
+</div>
+
+<div
+  *ngIf="showPeriodChangeModal && periodChangeDetail"
+  class="modal-overlay"
+  (click)="closePeriodChangeModal()"
+  role="presentation">
+  <div
+    class="modal-content period-change-modal no-width"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-labelledby]="'period-change-title'"
+    (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <div>
+        <h3 id="period-change-title">{{ periodChangeDetail.label }} changes</h3>
+        <p class="modal-subtitle">
+          {{ formatDateLabel(periodChangeDetail.fromDate) }}
+          →
+          {{ formatDateLabel(periodChangeDetail.toDate) }}
+          · previous book vs period-end book
+        </p>
+      </div>
+      <button type="button" class="close-btn" (click)="closePeriodChangeModal()" aria-label="Close">×</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="period-summary">
+        <div class="period-kpi">
+          <span class="pm-label">Start</span>
+          <span class="pm-value" [title]="formatFullInr(periodChangeDetail.startAmount)">
+            {{ getIndianBreakdown(periodChangeDetail.startAmount).primaryDisplay }}
+          </span>
+        </div>
+        <div class="period-kpi">
+          <span class="pm-label">End</span>
+          <span class="pm-value" [title]="formatFullInr(periodChangeDetail.endAmount)">
+            {{ getIndianBreakdown(periodChangeDetail.endAmount).primaryDisplay }}
+          </span>
+        </div>
+        <div class="period-kpi">
+          <span class="pm-label">Net change</span>
+          <span
+            class="pm-value"
+            [class.positive]="isPositive(periodChangeDetail.change)"
+            [class.negative]="isNegative(periodChangeDetail.change)"
+            [title]="formatFullInr(periodChangeDetail.change)">
+            {{ formatSignedAmount(periodChangeDetail.change) }}
+            <small>
+              ({{ isPositive(periodChangeDetail.changePercent) ? '+' : '' }}{{ periodChangeDetail.changePercent | number:'1.2-2' }}%)
+            </small>
+          </span>
+        </div>
+        <div class="period-kpi" *ngIf="!periodChangeLoading">
+          <span class="pm-label">Movers</span>
+          <span class="pm-value">
+            {{ periodChangeMovers.length }}
+            <small class="muted">
+              · {{ periodChangeGainCount }} up / {{ periodChangeLossCount }} down
+            </small>
+          </span>
+        </div>
+      </div>
+
+      <div class="period-toolbar" *ngIf="!periodChangeLoading && !periodChangeError">
+        <div class="period-filter-tabs">
+          <button type="button" class="sort-btn" [class.active]="periodChangeFilter === 'all'" (click)="setPeriodChangeFilter('all')">
+            All ({{ periodChangeMovers.length }})
+          </button>
+          <button type="button" class="sort-btn" [class.active]="periodChangeFilter === 'gains'" (click)="setPeriodChangeFilter('gains')">
+            Gains ({{ periodChangeGainCount }})
+          </button>
+          <button type="button" class="sort-btn" [class.active]="periodChangeFilter === 'losses'" (click)="setPeriodChangeFilter('losses')">
+            Losses ({{ periodChangeLossCount }})
+          </button>
+        </div>
+        <input
+          type="search"
+          class="snapshot-search"
+          [(ngModel)]="periodChangeSearch"
+          placeholder="Search platform, type, holding">
+      </div>
+
+      <div class="period-split" *ngIf="!periodChangeLoading && periodChangeMovers.length">
+        <span class="positive">Gains {{ formatSignedAmount(periodChangeGainTotal) }}</span>
+        <span class="negative">Losses {{ formatSignedAmount(periodChangeLossTotal) }}</span>
+      </div>
+
+      <div class="loading" *ngIf="periodChangeLoading">Loading holding changes…</div>
+      <div class="error-message" *ngIf="periodChangeError">{{ periodChangeError }}</div>
+      <div class="empty-preview" *ngIf="!periodChangeLoading && !periodChangeError && !periodChangeMovers.length">
+        No holdings changed between these dates.
+      </div>
+      <div class="empty-preview" *ngIf="!periodChangeLoading && !periodChangeError && periodChangeMovers.length && !filteredPeriodChangeMovers.length">
+        No movers match this filter.
+      </div>
+
+      <div class="table-wrapper period-movers-wrap" *ngIf="filteredPeriodChangeMovers.length">
+        <table class="tracker-table period-movers-table">
+          <thead>
+            <tr>
+              <th>Holding</th>
+              <th class="num">Previous</th>
+              <th class="num">Current</th>
+              <th class="num">Change</th>
+              <th class="num">%</th>
+            </tr>
+          </thead>
+          <tbody>
+            <ng-container *ngFor="let mover of filteredPeriodChangeMovers">
+              <tr
+                class="mover-row"
+                [class.expanded]="expandedMoverId === mover.investmentId"
+                (click)="toggleMoverHistory(mover)">
+                <td>
+                  <div class="mover-title">{{ mover.label }}</div>
+                  <div class="mover-meta muted">
+                    {{ mover.platform }} · {{ mover.investmentType }}
+                    <span *ngIf="expandedMoverId === mover.investmentId"> · history</span>
+                  </div>
+                </td>
+                <td class="num" [title]="formatFullInr(mover.amountFrom)">
+                  {{ getIndianBreakdown(mover.amountFrom).primaryDisplay }}
+                </td>
+                <td class="num" [title]="formatFullInr(mover.amountTo)">
+                  {{ getIndianBreakdown(mover.amountTo).primaryDisplay }}
+                </td>
+                <td
+                  class="num"
+                  [class.positive]="isPositive(mover.delta)"
+                  [class.negative]="isNegative(mover.delta)"
+                  [title]="formatFullInr(mover.delta)">
+                  {{ formatSignedAmount(mover.delta) }}
+                </td>
+                <td
+                  class="num"
+                  [class.positive]="mover.changePercent !== null && isPositive(mover.changePercent)"
+                  [class.negative]="mover.changePercent !== null && isNegative(mover.changePercent)">
+                  <ng-container *ngIf="mover.changePercent !== null; else noPct">
+                    {{ isPositive(mover.changePercent) ? '+' : '' }}{{ mover.changePercent | number:'1.1-1' }}%
+                  </ng-container>
+                  <ng-template #noPct>—</ng-template>
+                </td>
+              </tr>
+              <tr *ngIf="expandedMoverId === mover.investmentId" class="mover-history-row">
+                <td colspan="5">
+                  <div class="mover-history" *ngIf="moverHistoryLoading">Loading history…</div>
+                  <div class="error-message" *ngIf="moverHistoryError">{{ moverHistoryError }}</div>
+                  <div class="empty-preview" *ngIf="!moverHistoryLoading && !moverHistoryError && !moverHistorySteps.length">
+                    No history rows in this window.
+                  </div>
+                  <table class="tracker-table history-mini" *ngIf="!moverHistoryLoading && moverHistorySteps.length">
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th class="num">Amount</th>
+                        <th class="num">Step Δ</th>
+                        <th>Type</th>
+                        <th>Notes</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr *ngFor="let step of moverHistorySteps">
+                        <td>{{ step.dateLabel }}</td>
+                        <td class="num" [title]="formatFullInr(step.amount)">
+                          {{ getIndianBreakdown(step.amount).primaryDisplay }}
+                        </td>
+                        <td
+                          class="num"
+                          [class.positive]="step.delta !== null && isPositive(step.delta)"
+                          [class.negative]="step.delta !== null && isNegative(step.delta)">
+                          <ng-container *ngIf="step.delta !== null; else openStep">
+                            {{ formatSignedAmount(step.delta) }}
+                          </ng-container>
+                          <ng-template #openStep>prior</ng-template>
+                        </td>
+                        <td class="muted">{{ step.changeType || '—' }}</td>
+                        <td class="history-notes" [title]="step.notes">{{ step.notes || '—' }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </td>
+              </tr>
+            </ng-container>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="sort-btn" (click)="closePeriodChangeModal()">Close</button>
+    </div>
   </div>
 </div>

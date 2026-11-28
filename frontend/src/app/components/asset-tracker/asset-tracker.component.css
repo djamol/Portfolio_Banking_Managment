@@ -1397,3 +1397,243 @@
 .hm-neg-2 { background: rgba(196, 92, 92, 0.35); color: var(--app-danger); }
 .hm-neg-3 { background: rgba(196, 92, 92, 0.55); color: #7f1d1d; }
 .hm-neg-4 { background: var(--app-danger); color: #fef2f2; }
+
+.hm-cell:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.change-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: rgba(100, 116, 139, 0.35);
+  text-underline-offset: 2px;
+}
+
+.change-link.positive {
+  color: var(--app-success);
+}
+
+.change-link.negative {
+  color: var(--app-danger);
+}
+
+.change-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.change-link:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(45, 55, 72, 0.35);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+  padding: 16px;
+}
+
+.modal-content {
+  background: var(--app-surface);
+  border-radius: var(--app-radius);
+  box-shadow: var(--app-shadow-out);
+  width: min(960px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+}
+
+.period-change-modal .modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 20px 0;
+}
+
+.period-change-modal .modal-header h3 {
+  margin: 0;
+  color: var(--app-ink);
+}
+
+.modal-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: var(--app-muted);
+}
+
+.close-btn {
+  background: var(--app-surface);
+  border: none;
+  font-size: 24px;
+  cursor: pointer;
+  color: var(--app-muted);
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  box-shadow: var(--app-shadow-out-sm);
+  flex-shrink: 0;
+}
+
+.close-btn:hover {
+  color: var(--app-ink);
+  box-shadow: var(--app-shadow-in-sm);
+}
+
+.period-change-modal .modal-body {
+  padding: 16px 20px;
+}
+
+.period-change-modal .modal-footer {
+  padding: 0 20px 18px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.period-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.period-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--app-radius-sm);
+  box-shadow: var(--app-shadow-in-sm);
+}
+
+.period-kpi .pm-label {
+  font-size: 0.72rem;
+  color: var(--app-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  font-weight: 600;
+}
+
+.period-kpi .pm-value {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--app-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.period-kpi .pm-value.positive {
+  color: var(--app-success);
+}
+
+.period-kpi .pm-value.negative {
+  color: var(--app-danger);
+}
+
+.period-kpi .pm-value small {
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+.period-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.period-filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.period-filter-tabs .sort-btn.active {
+  box-shadow: var(--app-shadow-in-sm);
+  color: var(--app-accent);
+}
+
+.period-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 10px;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.period-movers-wrap {
+  max-height: 48vh;
+  overflow: auto;
+}
+
+.mover-row {
+  cursor: pointer;
+}
+
+.mover-row.expanded {
+  background: rgba(59, 130, 246, 0.06);
+}
+
+.mover-title {
+  font-weight: 650;
+  color: var(--app-ink);
+}
+
+.mover-meta {
+  font-size: 0.78rem;
+  margin-top: 2px;
+}
+
+.mover-history-row > td {
+  background: rgba(148, 163, 184, 0.08);
+  padding: 10px 12px 14px;
+}
+
+.mover-history {
+  font-size: 0.88rem;
+  color: var(--app-muted);
+}
+
+.history-mini {
+  margin: 0;
+}
+
+.history-mini th,
+.history-mini td {
+  font-size: 0.82rem;
+}
+
+.history-notes {
+  max-width: 280px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.period-change-modal .loading {
+  padding: 18px 0;
+  color: var(--app-muted);
+}
+.no-width {
+  max-width: none;
+}

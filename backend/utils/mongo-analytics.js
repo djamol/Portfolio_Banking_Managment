@@ -540,14 +540,15 @@ async function getInsights(query) {
   };
 }
 
-async function getDelta(fromDate, toDate) {
+async function getDelta(fromDate, toDate, query = {}) {
   const { investments, history } = await loadCoreData();
   const fromKey = toDateString(fromDate);
   const toKey = toDateString(toDate);
 
   // Carry forward last known history on/before each date (no live-amount fallback),
   // so new holdings appear as movers and dates align with insights snapshots.
-  return withoutIgnoredPlatforms(investments)
+  return investments
+    .filter((i) => matchesFilters(i, query))
     .map((i) => {
       const amount_from = amountAsOfHistoryOnly(i.id, fromKey, history);
       const amount_to = amountAsOfHistoryOnly(i.id, toKey, history);

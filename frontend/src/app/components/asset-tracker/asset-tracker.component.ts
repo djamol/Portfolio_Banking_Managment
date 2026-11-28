@@ -1,7 +1,7 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, HostListener, OnInit } from '@angular/core';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
-import { AnalyticsFilters, AnalyticsService } from '../../services/analytics.service';
+import { AnalyticsFilters, AnalyticsService, DeltaRow } from '../../services/analytics.service';
 import { BankTransactionsService } from '../../services/banking/bank-transactions.service';
 import { ConfigService } from '../../services/config.service';
 import { ChartConfiguration, ChartOptions } from 'chart.js';
@@ -185,6 +185,41 @@ export interface CashflowMonthPoint {
   marketReturn: number;
 }
 
+export interface PeriodChangeDetail {
+  kind: 'month' | 'year';
+  label: string;
+  fromDate: string;
+  toDate: string;
+  startAmount: number;
+  endAmount: number;
+  change: number;
+  changePercent: number;
+}
+
+export interface PeriodChangeMover {
+  investmentId: number;
+  platform: string;
+  investmentType: string;
+  subTypeName: string;
+  subTypeCategory: string;
+  label: string;
+  amountFrom: number;
+  amountTo: number;
+  delta: number;
+  changePercent: number | null;
+}
+
+export interface PeriodHistoryStep {
+  date: string;
+  dateLabel: string;
+  amount: number;
+  prevAmount: number | null;
+  delta: number | null;
+  changeType: string;
+  notes: string;
+}
+
+type PeriodChangeFilter = 'all' | 'gains' | 'losses';
 type SortDirection = 'asc' | 'desc';
 type RangePreset = '1m' | '3m' | '6m' | '1y' | 'ytd' | 'all';
 type SnapshotSortColumn = 'date' | 'amount' | 'diffPreviousDate' | 'diffPreviousPercent' | 'daysSincePrevious' | 'diffWithCurrent' | 'percent';
@@ -299,6 +334,18 @@ export class AssetTrackerComponent implements OnInit {
   cashflowLoading = false;
   cashflowEmpty = false;
   private cashflowsByMonth = new Map<string, { net: number; inflow: number; outflow: number }>();
+  showPeriodChangeModal = false;
+  periodChangeLoading = false;
+  periodChangeError = '';
+  periodChangeDetail: PeriodChangeDetail | null = null;
+  periodChangeMovers: PeriodChangeMover[] = [];
+  periodChangeFilter: PeriodChangeFilter = 'all';
+  periodChangeSearch = '';
+  expandedMoverId: number | null = null;
+  moverHistoryLoading = false;
+  moverHistoryError = '';
+  moverHistorySteps: PeriodHistoryStep[] = [];
+
   cashflowChartData: ChartConfiguration['data'] = { labels: [], datasets: [] };
   cashflowChartOptions: ChartOptions = {
     responsive: true,
@@ -2144,7 +2191,7 @@ export class AssetTrackerComponent implements OnInit {
     return new Date(year, month - 1, day);
   }
 
-  private formatDateLabel(dateKey: string): string {
+  formatDateLabel(dateKey: string): string {
     const d = this.parseDateKey(dateKey);
     if (Number.isNaN(d.getTime())) return dateKey;
     const day = String(d.getDate()).padStart(2, '0');
@@ -2375,5 +2422,215 @@ export class AssetTrackerComponent implements OnInit {
       done();
     } catch { /* ignore */ }
     document.body.removeChild(area);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeClosePeriodModal() {
+    if (this.showPeriodChangeModal) this.closePeriodChangeModal();
+  }
+
+  openMonthlyPeriodChange(row: MonthlyReportRow, event?: Event) {
+    event?.stopPropagation();
+    if (!this.allSortedDates.length) return;
+    const latestDate = this.allSortedDates[this.allSortedDates.length - 1];
+    const toDate = this.periodEndAsOf(row.monthKey, latestDate);
+    const [y, m] = row.monthKey.split('-').map(Number);
+    const prevMonthKey = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+    let fromDate = this.periodEndAsOf(prevMonthKey, latestDate);
+    if (fromDate >= `${row.monthKey}-01`) {
+      fromDate = this.findSnapshotOnOrBefore(this.allSortedDates, `${row.monthKey}-01`) || fromDate;
+    }
+    this.openPeriodChangeDetail({
+      kind: 'month',
+      label: row.monthLabel,
+      fromDate,
+      toDate,
+      startAmount: row.startAmount,
+      endAmount: row.endAmount,
+      change: row.change,
+      changePercent: row.changePercent
+    });
+  }
+
+  openYearlyPeriodChange(row: YearlyReportRow, event?: Event) {
+    event?.stopPropagation();
+    if (!this.allSortedDates.length) return;
+    const latestDate = this.allSortedDates[this.allSortedDates.length - 1];
+    const yearEnd = `${row.year}-12-31`;
+    const toDate = yearEnd > latestDate ? latestDate : yearEnd;
+    const fromDate = `${Number(row.year) - 1}-12-31`;
+    this.openPeriodChangeDetail({
+      kind: 'year',
+      label: row.year,
+      fromDate,
+      toDate,
+      startAmount: row.startAmount,
+      endAmount: row.endAmount,
+      change: row.change,
+      changePercent: row.changePercent
+    });
+  }
+
+  openHeatmapPeriod(cell: HeatmapCell, event?: Event) {
+    event?.stopPropagation();
+    if (cell.changePercent == null || cell.endAmount == null) return;
+    if (cell.monthKey.endsWith('-Y')) {
+      const year = cell.monthKey.slice(0, 4);
+      const yearly = this.yearlyReport.find((y) => y.year === year);
+      if (yearly) this.openYearlyPeriodChange(yearly);
+      return;
+    }
+    const monthly = this.monthlyReport.find((m) => m.monthKey === cell.monthKey);
+    if (monthly) this.openMonthlyPeriodChange(monthly);
+  }
+
+  closePeriodChangeModal() {
+    this.showPeriodChangeModal = false;
+    this.periodChangeLoading = false;
+    this.periodChangeError = '';
+    this.periodChangeDetail = null;
+    this.periodChangeMovers = [];
+    this.periodChangeFilter = 'all';
+    this.periodChangeSearch = '';
+    this.expandedMoverId = null;
+    this.moverHistoryLoading = false;
+    this.moverHistoryError = '';
+    this.moverHistorySteps = [];
+  }
+
+  setPeriodChangeFilter(filter: PeriodChangeFilter) {
+    this.periodChangeFilter = filter;
+  }
+
+  get filteredPeriodChangeMovers(): PeriodChangeMover[] {
+    const q = this.periodChangeSearch.trim().toLowerCase();
+    return this.periodChangeMovers.filter((m) => {
+      if (this.periodChangeFilter === 'gains' && m.delta <= 0) return false;
+      if (this.periodChangeFilter === 'losses' && m.delta >= 0) return false;
+      if (!q) return true;
+      return (
+        m.platform.toLowerCase().includes(q) ||
+        m.investmentType.toLowerCase().includes(q) ||
+        m.subTypeName.toLowerCase().includes(q) ||
+        m.subTypeCategory.toLowerCase().includes(q) ||
+        m.label.toLowerCase().includes(q)
+      );
+    });
+  }
+
+  get periodChangeGainTotal(): number {
+    return this.periodChangeMovers.filter((m) => m.delta > 0).reduce((s, m) => s + m.delta, 0);
+  }
+
+  get periodChangeLossTotal(): number {
+    return this.periodChangeMovers.filter((m) => m.delta < 0).reduce((s, m) => s + m.delta, 0);
+  }
+
+  get periodChangeGainCount(): number {
+    return this.periodChangeMovers.filter((m) => m.delta > 0).length;
+  }
+
+  get periodChangeLossCount(): number {
+    return this.periodChangeMovers.filter((m) => m.delta < 0).length;
+  }
+
+  toggleMoverHistory(mover: PeriodChangeMover) {
+    if (this.expandedMoverId === mover.investmentId) {
+      this.expandedMoverId = null;
+      this.moverHistorySteps = [];
+      this.moverHistoryError = '';
+      this.moverHistoryLoading = false;
+      return;
+    }
+
+    const detail = this.periodChangeDetail;
+    if (!detail) return;
+    this.expandedMoverId = mover.investmentId;
+    this.moverHistoryLoading = true;
+    this.moverHistoryError = '';
+    this.moverHistorySteps = [];
+
+    this.analyticsService.getInvestmentHistory(mover.investmentId).subscribe({
+      next: (response) => {
+        const rows = (response.data || [])
+          .map((row: any) => ({
+            date: this.normalizeDateKey(row.change_date) || '',
+            amount: this.toNumber(row.amount),
+            changeType: String(row.change_type || ''),
+            notes: String(row.notes || '')
+          }))
+          .filter((row) => !!row.date)
+          .sort((a, b) => a.date.localeCompare(b.date));
+
+        const before = [...rows].reverse().find((row) => row.date <= detail.fromDate) || null;
+        const inWindow = rows.filter((row) => row.date > detail.fromDate && row.date <= detail.toDate);
+        const sequence = before ? [before, ...inWindow] : inWindow;
+
+        this.moverHistorySteps = sequence.map((row, index) => {
+          const prev = index > 0 ? sequence[index - 1].amount : null;
+          return {
+            date: row.date,
+            dateLabel: this.formatDateLabel(row.date),
+            amount: row.amount,
+            prevAmount: prev,
+            delta: prev == null ? null : row.amount - prev,
+            changeType: row.changeType,
+            notes: row.notes
+          };
+        });
+        this.moverHistoryLoading = false;
+      },
+      error: () => {
+        this.moverHistoryLoading = false;
+        this.moverHistoryError = 'Could not load history for this holding.';
+      }
+    });
+  }
+
+  private openPeriodChangeDetail(detail: PeriodChangeDetail) {
+    this.showPeriodChangeModal = true;
+    this.periodChangeDetail = detail;
+    this.periodChangeLoading = true;
+    this.periodChangeError = '';
+    this.periodChangeMovers = [];
+    this.periodChangeFilter = 'all';
+    this.periodChangeSearch = '';
+    this.expandedMoverId = null;
+    this.moverHistorySteps = [];
+    this.moverHistoryError = '';
+
+    this.analyticsService.getDelta(detail.fromDate, detail.toDate, this.getAnalyticsFilters()).subscribe({
+      next: (response) => {
+        this.periodChangeMovers = (response.data || [])
+          .map((row) => this.toPeriodChangeMover(row))
+          .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+        this.periodChangeLoading = false;
+      },
+      error: () => {
+        this.periodChangeLoading = false;
+        this.periodChangeError = 'Failed to load holding changes for this period.';
+      }
+    });
+  }
+
+  private toPeriodChangeMover(row: DeltaRow): PeriodChangeMover {
+    const amountFrom = this.toNumber(row.amount_from);
+    const amountTo = this.toNumber(row.amount_to);
+    const delta = this.toNumber(row.delta);
+    const subTypeName = String(row.sub_type_name || '');
+    const subTypeCategory = String(row.sub_type_category || '');
+    const label = [subTypeName, subTypeCategory].filter(Boolean).join(' · ') || row.investment_type;
+    return {
+      investmentId: Number(row.investment_id),
+      platform: String(row.website_app_name || ''),
+      investmentType: String(row.investment_type || ''),
+      subTypeName,
+      subTypeCategory,
+      label,
+      amountFrom,
+      amountTo,
+      delta,
+      changePercent: amountFrom !== 0 ? (delta / amountFrom) * 100 : null
+    };
   }
 }

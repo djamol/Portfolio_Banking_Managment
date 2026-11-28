@@ -173,9 +173,19 @@ export class AnalyticsService {
     return this.http.get<{ success: boolean; data: AllocationLatestRow[] }>(`${this.getApiUrl()}/analytics/allocation-latest${suffix}`);
   }
 
-  getDelta(from: string, to: string): Observable<{ success: boolean; meta: { from: string; to: string }; data: DeltaRow[] }> {
-    const params = `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
-    return this.http.get<{ success: boolean; meta: { from: string; to: string }; data: DeltaRow[] }>(`${this.getApiUrl()}/analytics/delta?${params}`);
+  getDelta(
+    from: string,
+    to: string,
+    filters: AnalyticsFilters = {}
+  ): Observable<{ success: boolean; meta: { from: string; to: string }; data: DeltaRow[] }> {
+    const qs = new URLSearchParams();
+    // Period bounds win over any advanced from/to on the filter object.
+    appendAnalyticsFilters(qs, { ...filters, from: undefined, to: undefined });
+    qs.set('from', from);
+    qs.set('to', to);
+    return this.http.get<{ success: boolean; meta: { from: string; to: string }; data: DeltaRow[] }>(
+      `${this.getApiUrl()}/analytics/delta?${qs.toString()}`
+    );
   }
 
   getCashflowsByMonth(filters: AnalyticsFilters = {}): Observable<{ success: boolean; data: CashflowByMonthRow[] }> {

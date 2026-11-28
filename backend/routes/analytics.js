@@ -618,7 +618,7 @@ router.get('/delta', async (req, res) => {
     }
 
     if (isMongoDb()) {
-      const rows = await mongoAnalytics.getDelta(fromDate, toDate);
+      const rows = await mongoAnalytics.getDelta(fromDate, toDate, req.query);
       return res.json({
         success: true,
         meta: { from: fromDate, to: toDate },
@@ -627,10 +627,9 @@ router.get('/delta', async (req, res) => {
     }
 
     const pool = getPool();
-    const ignore = defaultIgnoreWhere('i');
-    const whereExtra = ignore.sql
-      ? `AND ${ignore.sql.replace(/^WHERE\s+/i, '')}`
-      : '';
+    const filterParams = [];
+    const filterClauses = buildInvestmentFilterClauses(req.query, filterParams, 'i');
+    const filterSql = filterClauses.length ? `AND ${filterClauses.join(' AND ')}` : '';
     // Amount-as-of from history only (same carry-forward idea as insights; 0 if no history yet).
     const [rows] = await pool.query(
       `
@@ -645,10 +644,10 @@ router.get('/delta', async (req, res) => {
         (${amountAsOfHistorySubquery('i', '?')}) - (${amountAsOfHistorySubquery('i', '?')}) AS delta
       FROM investments i
       WHERE ((${amountAsOfHistorySubquery('i', '?')}) - (${amountAsOfHistorySubquery('i', '?')})) <> 0
-      ${whereExtra}
+      ${filterSql}
       ORDER BY delta DESC
       `,
-      [toDate, fromDate, toDate, fromDate, toDate, fromDate, ...ignore.params]
+      [toDate, fromDate, toDate, fromDate, toDate, fromDate, ...filterParams]
     );
 
     res.json({
