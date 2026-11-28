@@ -207,6 +207,8 @@ export interface PeriodChangeMover {
   amountTo: number;
   delta: number;
   changePercent: number | null;
+  /** Excel Legacy / Bank Reconstruct snapshot cutovers — not economic P&L. */
+  isBookkeeping: boolean;
 }
 
 export interface PeriodHistoryStep {
@@ -220,6 +222,7 @@ export interface PeriodHistoryStep {
 }
 
 type PeriodChangeFilter = 'all' | 'gains' | 'losses';
+type PeriodChangeSortColumn = 'holding' | 'previous' | 'current' | 'change' | 'percent';
 type SortDirection = 'asc' | 'desc';
 type RangePreset = '1m' | '3m' | '6m' | '1y' | 'ytd' | 'all';
 type SnapshotSortColumn = 'date' | 'amount' | 'diffPreviousDate' | 'diffPreviousPercent' | 'daysSincePrevious' | 'diffWithCurrent' | 'percent';
@@ -341,6 +344,10 @@ export class AssetTrackerComponent implements OnInit {
   periodChangeMovers: PeriodChangeMover[] = [];
   periodChangeFilter: PeriodChangeFilter = 'all';
   periodChangeSearch = '';
+  periodChangeSortBy: PeriodChangeSortColumn = 'change';
+  periodChangeSortDir: SortDirection = 'desc';
+  /** Hide Excel Legacy / Bank Reconstruct cutovers by default — they are bookkeeping, not market moves. */
+  showBookkeepingCutovers = false;
   expandedMoverId: number | null = null;
   moverHistoryLoading = false;
   moverHistoryError = '';
@@ -2492,6 +2499,9 @@ export class AssetTrackerComponent implements OnInit {
     this.periodChangeMovers = [];
     this.periodChangeFilter = 'all';
     this.periodChangeSearch = '';
+    this.periodChangeSortBy = 'change';
+    this.periodChangeSortDir = 'desc';
+    this.showBookkeepingCutovers = false;
     this.expandedMoverId = null;
     this.moverHistoryLoading = false;
     this.moverHistoryError = '';
@@ -2502,9 +2512,40 @@ export class AssetTrackerComponent implements OnInit {
     this.periodChangeFilter = filter;
   }
 
+  onPeriodChangeSort(column: PeriodChangeSortColumn) {
+    if (this.periodChangeSortBy === column) {
+      this.periodChangeSortDir = this.periodChangeSortDir === 'asc' ? 'desc' : 'asc';
+    } else {
+      this.periodChangeSortBy = column;
+      // Holding A→Z by default; numeric columns largest-first.
+      this.periodChangeSortDir = column === 'holding' ? 'asc' : 'desc';
+    }
+  }
+
+  periodChangeSortIcon(column: PeriodChangeSortColumn): string {
+    if (this.periodChangeSortBy !== column) return '↕';
+    return this.periodChangeSortDir === 'asc' ? '↑' : '↓';
+  }
+
+  /** Movers after optional bookkeeping filter (Excel Legacy cutovers). */
+  get visiblePeriodChangeMovers(): PeriodChangeMover[] {
+    if (this.showBookkeepingCutovers) return this.periodChangeMovers;
+    return this.periodChangeMovers.filter((m) => !m.isBookkeeping);
+  }
+
+  get periodChangeBookkeepingCount(): number {
+    return this.periodChangeMovers.filter((m) => m.isBookkeeping).length;
+  }
+
+  get periodChangeBookkeepingTotal(): number {
+    return this.periodChangeMovers
+      .filter((m) => m.isBookkeeping)
+      .reduce((sum, m) => sum + m.delta, 0);
+  }
+
   get filteredPeriodChangeMovers(): PeriodChangeMover[] {
     const q = this.periodChangeSearch.trim().toLowerCase();
-    return this.periodChangeMovers.filter((m) => {
+    const rows = this.visiblePeriodChangeMovers.filter((m) => {
       if (this.periodChangeFilter === 'gains' && m.delta <= 0) return false;
       if (this.periodChangeFilter === 'losses' && m.delta >= 0) return false;
       if (!q) return true;
@@ -2516,22 +2557,57 @@ export class AssetTrackerComponent implements OnInit {
         m.label.toLowerCase().includes(q)
       );
     });
+
+    const dir = this.periodChangeSortDir === 'asc' ? 1 : -1;
+    const column = this.periodChangeSortBy;
+    return [...rows].sort((a, b) => {
+      let cmp = 0;
+      switch (column) {
+        case 'holding':
+          cmp = `${a.platform} ${a.label}`.localeCompare(`${b.platform} ${b.label}`, undefined, { sensitivity: 'base' });
+          break;
+        case 'previous':
+          cmp = a.amountFrom - b.amountFrom;
+          break;
+        case 'current':
+          cmp = a.amountTo - b.amountTo;
+          break;
+        case 'percent': {
+          const ap = a.changePercent;
+          const bp = b.changePercent;
+          if (ap == null && bp == null) cmp = 0;
+          else if (ap == null) cmp = 1;
+          else if (bp == null) cmp = -1;
+          else cmp = ap - bp;
+          break;
+        }
+        case 'change':
+        default:
+          cmp = a.delta - b.delta;
+          break;
+      }
+      if (cmp !== 0) return cmp * dir;
+      // Stable tie-break: largest absolute change, then holding name.
+      const abs = Math.abs(b.delta) - Math.abs(a.delta);
+      if (abs !== 0) return abs;
+      return a.label.localeCompare(b.label, undefined, { sensitivity: 'base' });
+    });
   }
 
   get periodChangeGainTotal(): number {
-    return this.periodChangeMovers.filter((m) => m.delta > 0).reduce((s, m) => s + m.delta, 0);
+    return this.visiblePeriodChangeMovers.filter((m) => m.delta > 0).reduce((s, m) => s + m.delta, 0);
   }
 
   get periodChangeLossTotal(): number {
-    return this.periodChangeMovers.filter((m) => m.delta < 0).reduce((s, m) => s + m.delta, 0);
+    return this.visiblePeriodChangeMovers.filter((m) => m.delta < 0).reduce((s, m) => s + m.delta, 0);
   }
 
   get periodChangeGainCount(): number {
-    return this.periodChangeMovers.filter((m) => m.delta > 0).length;
+    return this.visiblePeriodChangeMovers.filter((m) => m.delta > 0).length;
   }
 
   get periodChangeLossCount(): number {
-    return this.periodChangeMovers.filter((m) => m.delta < 0).length;
+    return this.visiblePeriodChangeMovers.filter((m) => m.delta < 0).length;
   }
 
   toggleMoverHistory(mover: PeriodChangeMover) {
@@ -2595,15 +2671,16 @@ export class AssetTrackerComponent implements OnInit {
     this.periodChangeMovers = [];
     this.periodChangeFilter = 'all';
     this.periodChangeSearch = '';
+    this.periodChangeSortBy = 'change';
+    this.periodChangeSortDir = 'desc';
+    this.showBookkeepingCutovers = false;
     this.expandedMoverId = null;
     this.moverHistorySteps = [];
     this.moverHistoryError = '';
 
     this.analyticsService.getDelta(detail.fromDate, detail.toDate, this.getAnalyticsFilters()).subscribe({
       next: (response) => {
-        this.periodChangeMovers = (response.data || [])
-          .map((row) => this.toPeriodChangeMover(row))
-          .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+        this.periodChangeMovers = (response.data || []).map((row) => this.toPeriodChangeMover(row));
         this.periodChangeLoading = false;
       },
       error: () => {
@@ -2630,7 +2707,19 @@ export class AssetTrackerComponent implements OnInit {
       amountFrom,
       amountTo,
       delta,
-      changePercent: amountFrom !== 0 ? (delta / amountFrom) * 100 : null
+      changePercent: amountFrom !== 0 ? (delta / amountFrom) * 100 : null,
+      isBookkeeping: this.isBookkeepingCutoverHolding(subTypeName, subTypeCategory)
     };
+  }
+
+  /**
+   * Migrated platform lumps (Excel Legacy / Bank Reconstruct) were zeroed when
+   * detailed per-folio tracking started. Those -100% rows are bookkeeping, not market loss.
+   */
+  private isBookkeepingCutoverHolding(subTypeName: string, subTypeCategory: string): boolean {
+    const name = subTypeName.trim().toLowerCase();
+    const category = subTypeCategory.trim().toLowerCase();
+    if (name === 'excel legacy' || name === 'bank reconstruct') return true;
+    return category === 'historical snapshot' && (name.includes('legacy') || name.includes('reconstruct'));
   }
 }

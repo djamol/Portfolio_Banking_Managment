@@ -996,7 +996,7 @@
         <div class="period-kpi" *ngIf="!periodChangeLoading">
           <span class="pm-label">Movers</span>
           <span class="pm-value">
-            {{ periodChangeMovers.length }}
+            {{ visiblePeriodChangeMovers.length }}
             <small class="muted">
               · {{ periodChangeGainCount }} up / {{ periodChangeLossCount }} down
             </small>
@@ -1004,10 +1004,20 @@
         </div>
       </div>
 
+      <p class="period-bookkeeping-hint" *ngIf="!periodChangeLoading && periodChangeBookkeepingCount > 0">
+        Hidden {{ periodChangeBookkeepingCount }} Excel Legacy / Bank Reconstruct cutover
+        {{ periodChangeBookkeepingCount === 1 ? 'row' : 'rows' }}
+        ({{ formatSignedAmount(periodChangeBookkeepingTotal) }}) — those were replaced by per-folio holdings, not market losses.
+        <label class="period-bookkeeping-toggle">
+          <input type="checkbox" [(ngModel)]="showBookkeepingCutovers">
+          Show bookkeeping cutovers
+        </label>
+      </p>
+
       <div class="period-toolbar" *ngIf="!periodChangeLoading && !periodChangeError">
         <div class="period-filter-tabs">
           <button type="button" class="sort-btn" [class.active]="periodChangeFilter === 'all'" (click)="setPeriodChangeFilter('all')">
-            All ({{ periodChangeMovers.length }})
+            All ({{ visiblePeriodChangeMovers.length }})
           </button>
           <button type="button" class="sort-btn" [class.active]="periodChangeFilter === 'gains'" (click)="setPeriodChangeFilter('gains')">
             Gains ({{ periodChangeGainCount }})
@@ -1023,17 +1033,17 @@
           placeholder="Search platform, type, holding">
       </div>
 
-      <div class="period-split" *ngIf="!periodChangeLoading && periodChangeMovers.length">
+      <div class="period-split" *ngIf="!periodChangeLoading && visiblePeriodChangeMovers.length">
         <span class="positive">Gains {{ formatSignedAmount(periodChangeGainTotal) }}</span>
         <span class="negative">Losses {{ formatSignedAmount(periodChangeLossTotal) }}</span>
       </div>
 
       <div class="loading" *ngIf="periodChangeLoading">Loading holding changes…</div>
       <div class="error-message" *ngIf="periodChangeError">{{ periodChangeError }}</div>
-      <div class="empty-preview" *ngIf="!periodChangeLoading && !periodChangeError && !periodChangeMovers.length">
-        No holdings changed between these dates.
+      <div class="empty-preview" *ngIf="!periodChangeLoading && !periodChangeError && !visiblePeriodChangeMovers.length">
+        No holdings changed between these dates{{ periodChangeBookkeepingCount ? ' (bookkeeping cutovers are hidden)' : '' }}.
       </div>
-      <div class="empty-preview" *ngIf="!periodChangeLoading && !periodChangeError && periodChangeMovers.length && !filteredPeriodChangeMovers.length">
+      <div class="empty-preview" *ngIf="!periodChangeLoading && !periodChangeError && visiblePeriodChangeMovers.length && !filteredPeriodChangeMovers.length">
         No movers match this filter.
       </div>
 
@@ -1041,11 +1051,11 @@
         <table class="tracker-table period-movers-table">
           <thead>
             <tr>
-              <th>Holding</th>
-              <th class="num">Previous</th>
-              <th class="num">Current</th>
-              <th class="num">Change</th>
-              <th class="num">%</th>
+              <th class="sortable" (click)="onPeriodChangeSort('holding')">Holding {{ periodChangeSortIcon('holding') }}</th>
+              <th class="num sortable" (click)="onPeriodChangeSort('previous')">Previous {{ periodChangeSortIcon('previous') }}</th>
+              <th class="num sortable" (click)="onPeriodChangeSort('current')">Current {{ periodChangeSortIcon('current') }}</th>
+              <th class="num sortable" (click)="onPeriodChangeSort('change')">Change {{ periodChangeSortIcon('change') }}</th>
+              <th class="num sortable" (click)="onPeriodChangeSort('percent')">% {{ periodChangeSortIcon('percent') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -1053,9 +1063,13 @@
               <tr
                 class="mover-row"
                 [class.expanded]="expandedMoverId === mover.investmentId"
+                [class.bookkeeping-row]="mover.isBookkeeping"
                 (click)="toggleMoverHistory(mover)">
                 <td>
-                  <div class="mover-title">{{ mover.label }}</div>
+                  <div class="mover-title">
+                    {{ mover.label }}
+                    <span class="bookkeeping-badge" *ngIf="mover.isBookkeeping">cutover</span>
+                  </div>
                   <div class="mover-meta muted">
                     {{ mover.platform }} · {{ mover.investmentType }}
                     <span *ngIf="expandedMoverId === mover.investmentId"> · history</span>
