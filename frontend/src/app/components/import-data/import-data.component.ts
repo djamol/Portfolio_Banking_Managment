@@ -421,21 +421,14 @@ export class ImportDataComponent implements OnInit {
         // Aggregate duplicate records (same platform, AMC, and scheme name)
         this.parsedData = this.aggregateDuplicateRecords(this.parsedData);
 
-        const previousLookup = this.buildPreviousValueLookup(existingInvestments);
-
         // Prepare preview data
         this.previewData = this.parsedData.map(record => {
-          const previousValue = this.lookupPreviousValue(record, previousLookup);
+          const matches = (existingInvestments || []).filter(inv => this.investmentMatchesRecord(inv, record));
+          const previousValue = matches.reduce((total, inv) => total + (Number(inv.amount) || 0), 0);
           const newValue = Number(record.presentValue) || 0;
           const change = newValue - previousValue;
-          const existingMatch = existingInvestments?.find(inv =>
-            inv.investment_type === this.investmentType
-            && inv.website_app_name === this.platform
-            && inv.sub_type_name === record.subTypeName
-            && this.getCategoryNameVariants(record.subTypeCategory).includes(inv.sub_type_category)
-          );
           record.mutualFundSchemeCode = record.mutualFundSchemeCode
-            || existingMatch?.mutual_fund_scheme_code
+            || matches.find(inv => inv.mutual_fund_scheme_code)?.mutual_fund_scheme_code
             || '';
           return {
             key: this.getRecordKey(record.subTypeName, record.subTypeCategory),
@@ -1470,6 +1463,10 @@ export class ImportDataComponent implements OnInit {
         const matchingInvestments = await this.findExistingInvestmentsForRecord(record);
 
         if (matchingInvestments.length > 0) {
+          const categories = new Set(matchingInvestments.map(inv => String(inv.sub_type_category || '').trim().toLowerCase()));
+          if (this.investmentType === 'Mutual Fund' && categories.size > 1) {
+            throw new Error('Multiple existing holdings match this scheme under different categories. Resolve the duplicate holdings before importing.');
+          }
           // Prefer the holding with the highest amount so FoF / FoF Fund duplicates consolidate
           matchingInvestments.sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0));
           const primary = matchingInvestments[0];
@@ -1509,25 +1506,24 @@ export class ImportDataComponent implements OnInit {
   }
 
   private async findExistingInvestmentsForRecord(record: any): Promise<any[]> {
-    const seenIds = new Set<string | number>();
-    const matches: any[] = [];
+    const existingInvestments = await this.investmentService.getAll().toPromise();
+    return (existingInvestments || []).filter(inv => this.investmentMatchesRecord(inv, record));
+  }
 
-    for (const categoryVariant of this.getCategoryNameVariants(record.subTypeCategory)) {
-      const existingInvestments = await this.investmentService.getByCriteria(
-        this.platform,
-        record.subTypeName,
-        categoryVariant
-      ).toPromise();
-
-      for (const inv of existingInvestments || []) {
-        if (inv.investment_type !== this.investmentType) continue;
-        if (seenIds.has(inv.id)) continue;
-        seenIds.add(inv.id);
-        matches.push(inv);
-      }
+  private investmentMatchesRecord(inv: any, record: any): boolean {
+    const normalize = (value: any) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    if (inv.investment_type !== this.investmentType || normalize(inv.website_app_name) !== normalize(this.platform)) return false;
+    if (this.investmentType === 'Mutual Fund') {
+      const investmentCode = normalize(inv.mutual_fund_scheme_code);
+      const recordCode = normalize(record.mutualFundSchemeCode);
+      if (investmentCode && recordCode) return investmentCode === recordCode;
+      const investmentName = normalize(inv.mutual_fund_scheme_name);
+      const recordName = normalize(record.originalSchemeName || record.schemeName);
+      if (investmentName && recordName && investmentName === recordName) return true;
     }
-
-    return matches;
+    if (normalize(inv.sub_type_name) !== normalize(record.subTypeName)) return false;
+    return this.getCategoryNameVariants(record.subTypeCategory)
+      .some(variant => normalize(variant) === normalize(inv.sub_type_category));
   }
 
   private async updateExistingInvestment(
@@ -1666,13 +1662,7 @@ export class ImportDataComponent implements OnInit {
   }
 
   private holdingIsInImportFile(inv: any): boolean {
-    const amc = (inv.sub_type_name || '').trim().toLowerCase();
-    const category = (inv.sub_type_category || '').trim().toLowerCase();
-    return this.parsedData.some(record => {
-      if ((record.subTypeName || '').trim().toLowerCase() !== amc) return false;
-      return this.getCategoryNameVariants(record.subTypeCategory)
-        .some(variant => variant.trim().toLowerCase() === category);
-    });
+    return this.parsedData.some(record => this.investmentMatchesRecord(inv, record));
   }
 
   openMissingEdit(row: any) {
@@ -1794,31 +1784,6 @@ export class ImportDataComponent implements OnInit {
     if (!previousValue) return 'new';
     if (Math.abs(newValue - previousValue) < 0.005) return 'unchanged';
     return 'update';
-  }
-
-  private buildPreviousValueLookup(existingInvestments: any[] | undefined): Map<string, number> {
-    const lookup = new Map<string, number>();
-    const platform = this.platform.trim().toLowerCase();
-    for (const inv of existingInvestments || []) {
-      if (inv.investment_type !== this.investmentType) continue;
-      if ((inv.website_app_name || '').trim().toLowerCase() !== platform) continue;
-      const key = `${(inv.sub_type_name || '').toLowerCase()}|${(inv.sub_type_category || '').toLowerCase()}`;
-      lookup.set(key, (lookup.get(key) || 0) + (Number(inv.amount) || 0));
-    }
-    return lookup;
-  }
-
-  private lookupPreviousValue(record: any, lookup: Map<string, number>): number {
-    const amc = (record.subTypeName || '').toLowerCase();
-    let total = 0;
-    const seen = new Set<string>();
-    for (const variant of this.getCategoryNameVariants(record.subTypeCategory)) {
-      const key = `${amc}|${variant.toLowerCase()}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      total += lookup.get(key) || 0;
-    }
-    return total;
   }
 
   private getSelectedParsedRecords(): any[] {

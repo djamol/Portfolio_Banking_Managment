@@ -30,12 +30,14 @@ export class LoginComponent implements OnInit {
   password: string = '';
   rememberMe: boolean = false;
   apiDomain: string = defaultApiDomain();
+  apiBackendUrls: string[] = [];
+  selectedApiOption: string = 'custom';
   errorMessage: string = '';
   loading: boolean = false;
 
   dbType: string = 'mysql';
   databasePresets: DatabasePreset[] = [];
-  selectedDbPreset: string = 'localhost';
+  selectedDbPreset: string = 'server';
   currentDbHost: string = '';
   loadingDbConfig: boolean = false;
   showAdvancedDb: boolean = false;
@@ -56,14 +58,7 @@ export class LoginComponent implements OnInit {
   async ngOnInit() {
     await this.restoreCustomDbConfig();
     await this.restoreRememberedLogin();
-
-    const storedPreset = localStorage.getItem('dbPreset');
-    if (storedPreset) {
-      this.selectedDbPreset = storedPreset;
-      if (storedPreset === 'custom') {
-        this.showAdvancedDb = true;
-      }
-    }
+    const hasRememberedApi = this.rememberMe;
 
     if (this.authService.isAuthenticated()) {
       const storedApiDomain = this.authService.getApiDomain();
@@ -74,7 +69,20 @@ export class LoginComponent implements OnInit {
       return;
     }
 
-    this.loadDatabaseConfig();
+    try {
+      const config = await firstValueFrom(this.http.get<{ apiBackendUrls?: string[] }>('assets/login-config.json'));
+      this.apiBackendUrls = Array.isArray(config?.apiBackendUrls) ? config.apiBackendUrls : [];
+    } catch {
+      this.apiBackendUrls = [];
+    }
+
+    if (this.apiBackendUrls.length) {
+      if (!hasRememberedApi) this.apiDomain = normalizeApiDomain(this.apiBackendUrls[0]);
+      this.selectedApiOption = this.apiBackendUrls.includes(this.apiDomain) ? this.apiDomain : 'custom';
+      await this.loadDatabaseConfig();
+    } else {
+      await this.loadDatabaseConfig(true, hasRememberedApi);
+    }
   }
 
   private async restoreRememberedLogin() {
@@ -87,7 +95,16 @@ export class LoginComponent implements OnInit {
   }
 
   onApiDomainBlur() {
+    this.selectedDbPreset = 'server';
+    this.showAdvancedDb = false;
     this.loadDatabaseConfig();
+  }
+
+  onApiOptionChange() {
+    if (this.selectedApiOption !== 'custom') {
+      this.apiDomain = this.selectedApiOption;
+      this.onApiDomainBlur();
+    }
   }
 
   onDbPresetChange() {
@@ -103,8 +120,10 @@ export class LoginComponent implements OnInit {
     }
   }
 
-  async loadDatabaseConfig() {
+  async loadDatabaseConfig(discoverBackends = false, keepCurrentApi = false) {
     this.apiDomain = normalizeApiDomain(this.apiDomain);
+    const requestedApi = discoverBackends ? defaultApiDomain() : this.apiDomain;
+    const initialApi = this.apiDomain;
     this.loadingDbConfig = true;
     try {
       const response = await firstValueFrom(
@@ -112,6 +131,7 @@ export class LoginComponent implements OnInit {
           success: boolean;
           data: {
             dbType?: string;
+            apiBackendUrls?: string[];
             database?: {
               host: string;
               port: number;
@@ -121,8 +141,21 @@ export class LoginComponent implements OnInit {
             databasePreset?: string | null;
             databasePresets?: DatabasePreset[];
           };
-        }>(`${this.apiDomain}/api/config`)
+        }>(`${requestedApi}/api/config`)
       );
+
+      if (initialApi !== normalizeApiDomain(this.apiDomain)) return;
+      if (discoverBackends) {
+        this.apiBackendUrls = response?.data?.apiBackendUrls || [];
+        if (!keepCurrentApi && this.apiBackendUrls.length) {
+          this.apiDomain = normalizeApiDomain(this.apiBackendUrls[0]);
+        }
+        this.selectedApiOption = this.apiBackendUrls.includes(this.apiDomain) ? this.apiDomain : 'custom';
+        if (this.apiDomain !== requestedApi) {
+          await this.loadDatabaseConfig();
+          return;
+        }
+      }
 
       this.dbType = response?.data?.dbType || 'mysql';
       this.databasePresets = response?.data?.databasePresets || [];
@@ -141,21 +174,8 @@ export class LoginComponent implements OnInit {
         }
       }
 
-      const storedPreset = localStorage.getItem('dbPreset');
-      if (storedPreset === 'custom') {
-        this.selectedDbPreset = 'custom';
-        this.showAdvancedDb = true;
-      } else if (storedPreset && this.databasePresets.some((p) => p.id === storedPreset)) {
-        this.selectedDbPreset = storedPreset;
-        this.onDbPresetChange();
-      } else if (response?.data?.databasePreset) {
-        this.selectedDbPreset = response.data.databasePreset;
-        this.onDbPresetChange();
-      } else if (this.databasePresets.length) {
-        this.selectedDbPreset = this.databasePresets[0].id;
-        this.onDbPresetChange();
-      }
     } catch {
+      if (initialApi !== normalizeApiDomain(this.apiDomain)) return;
       this.databasePresets = [
         {
           id: 'localhost',
@@ -174,7 +194,7 @@ export class LoginComponent implements OnInit {
       ];
       this.currentDbHost = '';
     } finally {
-      this.loadingDbConfig = false;
+      if (initialApi === normalizeApiDomain(this.apiDomain)) this.loadingDbConfig = false;
     }
   }
 
@@ -222,7 +242,7 @@ export class LoginComponent implements OnInit {
   }
 
   private async applyDatabaseConfig(): Promise<void> {
-    if (this.dbType === 'mongodb') {
+    if (this.dbType === 'mongodb' || this.selectedDbPreset === 'server') {
       return;
     }
 

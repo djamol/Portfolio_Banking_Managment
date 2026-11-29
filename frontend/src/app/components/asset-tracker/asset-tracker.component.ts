@@ -517,7 +517,7 @@ export class AssetTrackerComponent implements OnInit {
       this.filterTo = toKey;
     } else {
       const months = preset === '1m' ? 1 : preset === '3m' ? 3 : preset === '6m' ? 6 : 12;
-      const from = new Date(today.getFullYear(), today.getMonth() - months, today.getDate());
+      const from = this.subtractMonthsClamped(today, months);
       this.filterFrom = this.toDateKey(from);
       this.filterTo = toKey;
     }
@@ -776,13 +776,6 @@ export class AssetTrackerComponent implements OnInit {
   }
 
   onIncludeIgnoredChange() {
-    if (this.filterIncludeIgnored && this.ignorePlatformNames.length) {
-      this.filterPlatforms = [...new Set([...this.filterPlatforms, ...this.ignorePlatformNames])];
-    } else if (!this.filterIncludeIgnored && this.ignorePlatformNames.length) {
-      this.filterPlatforms = this.filterPlatforms.filter(
-        (p) => !isIgnoredPlatform(p, this.ignorePlatformNames)
-      );
-    }
     this.applyingFilters = true;
     this.loadData();
   }
@@ -1537,12 +1530,12 @@ export class AssetTrackerComponent implements OnInit {
       if (w.ytd) {
         startTarget = new Date(endDate.getFullYear(), 0, 1);
       } else {
-        startTarget = new Date(endDate.getFullYear(), endDate.getMonth() - (w.months ?? 0), endDate.getDate());
+        startTarget = this.subtractMonthsClamped(endDate, w.months ?? 0);
       }
       const startTargetKey = this.toDateKey(startTarget);
       const startKey = this.findSnapshotOnOrBefore(dates, startTargetKey) ?? dates[0];
       const startAmount = byDate.get(startKey) ?? 0;
-      const insufficient = startKey === endKey || startAmount === 0;
+      const insufficient = dates[0] > startTargetKey || startKey === endKey || startAmount === 0;
       const change = endAmount - startAmount;
       const changePercent = !insufficient && startAmount !== 0 ? (change / startAmount) * 100 : 0;
       const salaryCredits = this.sumSalaryCredits(startKey, endKey);
@@ -2197,6 +2190,14 @@ export class AssetTrackerComponent implements OnInit {
     const [year, month, day] = dateKey.split('-').map(Number);
     return new Date(year, month - 1, day);
   }
+
+  private subtractMonthsClamped(date: Date, months: number): Date {
+    const targetMonth = new Date(date.getFullYear(), date.getMonth() - months, 1);
+    const lastDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth() + 1, 0).getDate();
+    return new Date(targetMonth.getFullYear(), targetMonth.getMonth(), Math.min(date.getDate(), lastDay));
+  }
+
+  
 
   formatDateLabel(dateKey: string): string {
     const d = this.parseDateKey(dateKey);

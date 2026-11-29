@@ -14,9 +14,22 @@ const {
 const { testDriveConnection } = require('../utils/google-drive');
 
 router.get('/', (req, res) => {
+  const apiBackendUrls = [...new Set(String(process.env.API_BACKEND_URLS || '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter((value) => {
+      try {
+        const url = new URL(value);
+        return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash;
+      } catch {
+        return false;
+      }
+    })
+    .map((value) => value.replace(/\/+$/, '')))];
   const data = {
     ignorePlatforms: getIgnorePlatforms(),
-    dbType: getDbType()
+    dbType: getDbType(),
+    apiBackendUrls
   };
 
   if (!isMongoDb()) {

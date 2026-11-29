@@ -141,6 +141,7 @@ export class DashboardComponent implements OnInit {
   goalRemaining = 0;
 
   private useLiveBankCash = false;
+  private moversRequestId = 0;
 
   allocationChartData: ChartConfiguration<'doughnut'>['data'] = {
     labels: ['Invested', 'FDs', 'Cash', 'Real estate'],
@@ -435,9 +436,13 @@ export class DashboardComponent implements OnInit {
 
   private loadMovers() {
     if (!this.moversFrom || !this.moversTo) return;
+    const requestId = ++this.moversRequestId;
+    const from = this.moversFrom;
+    const to = this.moversTo;
     this.moversLoading = true;
-    this.analyticsService.getDelta(this.moversFrom, this.moversTo).subscribe({
+    this.analyticsService.getDelta(from, to).subscribe({
       next: (res) => {
+        if (requestId !== this.moversRequestId) return;
         const rows = (res.data || []).filter((r) => this.toNumber(r.delta) !== 0);
         const gainers = [...rows]
           .filter((r) => this.toNumber(r.delta) > 0)
@@ -456,6 +461,7 @@ export class DashboardComponent implements OnInit {
         this.moversLoading = false;
       },
       error: () => {
+        if (requestId !== this.moversRequestId) return;
         this.gainerPlatforms = [];
         this.loserPlatforms = [];
         this.expandedGainerPlatform = null;

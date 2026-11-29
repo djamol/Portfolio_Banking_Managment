@@ -157,11 +157,30 @@ export function rollupCategoryMonthRows(
   return [...map.values()];
 }
 
+export function isAmbiguousIncomeCategory(category: string): boolean {
+  return /^Income[_ /]+(Other|Peer)([_ /]|$)/i.test(String(category || ''));
+}
+
 export function defaultIncomeCategories(allCategories: string[]): string[] {
   const fromList = (allCategories || []).filter(
-    (c) => c === 'Interest Income' || String(c).startsWith('Income_') || String(c).startsWith('Income /')
+    (c) => {
+      const category = String(c);
+      if (isAmbiguousIncomeCategory(category)) return false;
+      return c === 'Interest Income' || category.startsWith('Income_') || category.startsWith('Income /');
+    }
   );
   return [...new Set(fromList)].sort((a, b) => a.localeCompare(b));
+}
+
+export function migrateLegacyIncomeCategories(saved: string[], allCategories: string[], builtInCategories: string[]): string[] {
+  const legacyDefaults = (categories: string[]) => [...new Set(categories.filter(
+    (category) => category === 'Interest Income' || category.startsWith('Income_') || category.startsWith('Income /')
+  ))];
+  const matches = (categories: string[]) => {
+    const defaults = legacyDefaults(categories);
+    return saved.length === defaults.length && defaults.every((category) => saved.includes(category));
+  };
+  return matches(builtInCategories) || matches(allCategories) ? defaultIncomeCategories(saved) : saved;
 }
 
 /** Default spend categories: exclude income and transfers. */

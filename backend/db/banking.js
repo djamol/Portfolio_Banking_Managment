@@ -1,5 +1,6 @@
 const { isMongoDb, getPool, getMongoDb } = require('../config/index');
 const { resolveWritablePortfolioId } = require('../utils/portfolio-scope');
+const { resolveWritableTable, completeLookupIds } = require('../utils/writable-table');
 const {
   suggestCategory,
   resolvePayee,
@@ -232,39 +233,41 @@ async function mysqlDeleteAccount(id) {
 
 async function mysqlImportTransactions(accountId, transactions, importBatchId) {
   const pool = getPool();
+  const target = await resolveWritableTable(pool, 'bank_transactions');
   let inserted = 0;
   let skipped = 0;
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    const [columns] = await conn.query(`SHOW COLUMNS FROM \`${target}\``);
+    const writableColumns = new Set(columns.map((column) => column.Field));
     for (const txn of transactions) {
       try {
+        const values = await completeLookupIds(conn, target, {
+          account_id: accountId,
+          txn_date: txn.txn_date,
+          value_date: txn.value_date || txn.txn_date,
+          narration: txn.narration || null,
+          ref_no: txn.ref_no || null,
+          withdrawal: num(txn.withdrawal),
+          deposit: num(txn.deposit),
+          balance: txn.balance === null || txn.balance === undefined ? null : num(txn.balance),
+          category: txn.category || null,
+          category_source: txn.category_source || 'auto',
+          payee: txn.payee || null,
+          txn_type: txn.txn_type || null,
+          fingerprint: txn.fingerprint,
+          raw_bank: txn.raw_bank || null,
+          tags: txn.tags || null,
+          notes: txn.notes || null,
+          import_batch_id: importBatchId || null
+        }, true);
+        const fields = Object.keys(values).filter((field) => writableColumns.has(field));
         const [result] = await conn.query(
-          `INSERT IGNORE INTO bank_transactions
-            (account_id, txn_date, value_date, narration, ref_no, withdrawal, deposit, balance,
-             category, category_source, payee, txn_type, fingerprint, raw_bank, tags, notes, import_batch_id, portfolio_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-             (SELECT portfolio_id FROM bank_accounts WHERE id = ?))`,
-          [
-            accountId,
-            txn.txn_date,
-            txn.value_date || txn.txn_date,
-            txn.narration || null,
-            txn.ref_no || null,
-            num(txn.withdrawal),
-            num(txn.deposit),
-            txn.balance === null || txn.balance === undefined ? null : num(txn.balance),
-            txn.category || null,
-            txn.category_source || 'auto',
-            txn.payee || null,
-            txn.txn_type || null,
-            txn.fingerprint,
-            txn.raw_bank || null,
-            txn.tags || null,
-            txn.notes || null,
-            importBatchId || null,
-            accountId
-          ]
+          `INSERT IGNORE INTO \`${target}\`
+            (${fields.map((field) => `\`${field}\``).join(', ')})
+           VALUES (${fields.map(() => '?').join(', ')})`,
+          fields.map((field) => values[field])
         );
         if (result.affectedRows > 0) inserted += 1;
         else skipped += 1;

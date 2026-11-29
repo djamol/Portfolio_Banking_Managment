@@ -8,9 +8,8 @@
 
 <div class="income-page">
   <p class="hint">
-    Choose which categories count as income. Charts and the table use <strong>credits (deposits) only</strong>
-    for the selected set — expense/debit amounts are never included. Prefer Income_* categories, or any
-    category that receives credits (e.g. salary miscategorized elsewhere).
+    Totals are gross deposits in the selected categories, not net cash flow or verified earnings.
+    Spending or transferring money later does not automatically exclude a deposit. Review transaction categories for accuracy.
   </p>
 
   <p class="empty" *ngIf="loading && !incomeAnalytics">Loading income analytics…</p>
@@ -19,7 +18,7 @@
     <div class="period-header">
       <div>
         <h3>Income categories</h3>
-        <p class="hint">Defaults to all Income_* categories. Selection is saved in this browser.</p>
+        <p class="hint">Other credits and peer receipts are excluded by default; add them only after review. Selection is saved in this browser.</p>
       </div>
       <button type="button" class="btn btn-secondary btn-sm" (click)="resetIncomeDefaults()">Reset defaults</button>
     </div>
@@ -36,7 +35,7 @@
 
   <div class="stat-grid" *ngIf="incomeAnalytics">
     <div class="stat-card credit">
-      <div class="stat-label">Total income</div>
+      <div class="stat-label">Selected income credits</div>
       <div class="stat-value">₹{{ formatMoney(totalIncome) }}</div>
       <span class="stat-meta" *ngIf="totalTxnCount">{{ totalTxnCount }} txns · avg ₹{{ formatMoney(avgTxn) }}</span>
     </div>
@@ -66,6 +65,10 @@
       <span class="stat-meta" *ngIf="highlights?.monthCount">{{ highlights!.monthCount }} months with income</span>
     </div>
   </div>
+
+  <button type="button" class="btn btn-secondary btn-sm" *ngIf="reviewCredit > 0" (click)="openReviewCredits()">
+    Review excluded other and peer credits: ₹{{ formatMoney(reviewCredit) }}
+  </button>
 
   <div class="period-stat-row" *ngIf="highlights && incomeTableRows.length">
     <div

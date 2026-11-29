@@ -7,7 +7,9 @@ import { BankTransaction, DEFAULT_BANK_CATEGORIES } from '../../../services/bank
 import { BankTransactionsService } from '../../../services/banking/bank-transactions.service';
 import {
   defaultIncomeCategories,
+  isAmbiguousIncomeCategory,
   matchSelectedCategories,
+  migrateLegacyIncomeCategories,
   rollupCategoryMonthRows
 } from '../../../utils/category-rollup.util';
 import { formatCategoryLabel } from '../../../utils/category-tree.util';
@@ -31,6 +33,7 @@ import {
 } from '../shared/flow-highlights.util';
 
 const INCOME_CATS_KEY = 'bank-income-categories';
+const INCOME_DEFAULTS_VERSION_KEY = 'bank-income-defaults-v2';
 const TOP_TXN_LIMIT = 10;
 const TOP_MONTHS = 12;
 
@@ -86,6 +89,8 @@ export class BankingIncomeComponent implements OnInit, OnDestroy {
   totalIncome = 0;
   totalTxnCount = 0;
   avgTxn = 0;
+  reviewCredit = 0;
+  reviewCategories: string[] = [];
   loading = false;
   heatmapMonthLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   heatmapYears: IncomeHeatmapYearRow[] = [];
@@ -103,11 +108,14 @@ export class BankingIncomeComponent implements OnInit, OnDestroy {
 
   ngOnInit() {
     const saved = this.loadSavedIncomeCategories();
-    this.incomeCategories =
-      saved === null ? defaultIncomeCategories(this.incomePickerOptions) : saved;
-    if (saved === null && this.incomeCategories.length) {
+    const migrated = saved !== null && !localStorage.getItem(INCOME_DEFAULTS_VERSION_KEY)
+      ? migrateLegacyIncomeCategories(saved, this.incomePickerOptions, DEFAULT_BANK_CATEGORIES)
+      : saved;
+    this.incomeCategories = migrated === null ? defaultIncomeCategories(this.incomePickerOptions) : migrated;
+    if ((saved === null && this.incomeCategories.length) || migrated !== saved) {
       this.persistIncomeCategories();
     }
+    localStorage.setItem(INCOME_DEFAULTS_VERSION_KEY, '1');
     this.topTxnLeaves$
       .pipe(
         takeUntil(this.destroy$),
@@ -204,6 +212,17 @@ export class BankingIncomeComponent implements OnInit, OnDestroy {
     this.ctx.flash('info', `Showing credit transactions for ${row.label}`);
   }
 
+  openReviewCredits() {
+    if (!this.reviewCategories.length) return;
+    this.filters.filterCategories = [...this.reviewCategories];
+    this.filters.filterCategory = this.reviewCategories.length === 1 ? this.reviewCategories[0] : '';
+    this.filters.filterFlow = 'credit';
+    this.filters.filterOffset = 0;
+    this.filters.notifyChanged();
+    this.router.navigate(['/banking/transactions']);
+    this.ctx.flash('info', 'Showing other and peer credits to review');
+  }
+
   openPeriod(row: AmountPeriodRow) {
     this.filters.applyPeriodRange({ key: row.key, label: row.label }, row.grain);
     this.ctx.flash('info', `Filtered to ${row.label}`);
@@ -239,17 +258,23 @@ export class BankingIncomeComponent implements OnInit, OnDestroy {
     }
 
     const selected = this.incomeCategories;
-    if (!selected.length) {
-      this.clearViews();
-      return;
-    }
-
     const byCategory = (analytics.byCategory || []) as Array<{
       category: string;
       txn_count: number;
       total_debit: number;
       total_credit: number;
     }>;
+
+    const reviewRows = byCategory.filter((row) =>
+      isAmbiguousIncomeCategory(row.category) && !matchSelectedCategories(row.category, selected) && Number(row.total_credit) > 0
+    );
+    this.reviewCredit = reviewRows.reduce((total, row) => total + (Number(row.total_credit) || 0), 0);
+    this.reviewCategories = reviewRows.map((row) => row.category);
+
+    if (!selected.length) {
+      this.clearViews();
+      return;
+    }
 
     // Credits only — never use total_debit even if expense categories are selected.
     const matched = byCategory

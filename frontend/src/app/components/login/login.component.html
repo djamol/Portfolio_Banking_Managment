@@ -4,8 +4,13 @@
     
     <form (ngSubmit)="login()" #loginForm="ngForm">
       <div class="form-group">
-        <label for="apiDomain">Backend API URL:</label>
+        <label [attr.for]="apiBackendUrls.length ? 'apiBackend' : 'apiDomain'">Backend API URL:</label>
+        <select *ngIf="apiBackendUrls.length" id="apiBackend" name="apiBackend" class="form-control" [(ngModel)]="selectedApiOption" (ngModelChange)="onApiOptionChange()" aria-label="Backend API URL">
+          <option *ngFor="let url of apiBackendUrls" [value]="url">{{ url }}</option>
+          <option value="custom">Enter custom backend URL</option>
+        </select>
         <input 
+          *ngIf="!apiBackendUrls.length || selectedApiOption === 'custom'"
           type="text" 
           id="apiDomain" 
           [(ngModel)]="apiDomain" 
@@ -14,12 +19,16 @@
           placeholder="http://your-domain.com:3000"
           (blur)="onApiDomainBlur()"
           required>
-        <small class="form-text">Include <code>http://</code> or <code>https://</code> and port <code>:3000</code> unless a reverse proxy is configured.</small>
+        <small class="form-text" *ngIf="!apiBackendUrls.length || selectedApiOption === 'custom'">Include <code>http://</code> or <code>https://</code> and the port when required.</small>
       </div>
 
       <div class="form-group" *ngIf="dbType !== 'mongodb'">
         <label>Database server:</label>
         <div class="db-preset-list" *ngIf="databasePresets.length; else dbFallback">
+          <label class="db-preset-option" [class.selected]="selectedDbPreset === 'server'">
+            <input type="radio" name="dbPreset" value="server" [(ngModel)]="selectedDbPreset" (ngModelChange)="onDbPresetChange()">
+            <span class="db-preset-text"><strong>Server configuration</strong><small>Use the backend's configured database</small></span>
+          </label>
           <label
             class="db-preset-option"
             *ngFor="let preset of databasePresets"
@@ -58,14 +67,14 @@
         <small class="form-text" *ngIf="currentDbHost">Currently connected: <code>{{ currentDbHost }}</code></small>
 
         <button
-          *ngIf="selectedDbPreset !== 'custom'"
+          *ngIf="selectedDbPreset !== 'custom' && selectedDbPreset !== 'server'"
           type="button"
           class="link-btn"
           (click)="showAdvancedDb = !showAdvancedDb">
           {{ showAdvancedDb ? 'Hide' : 'Show' }} user / password / database overrides
         </button>
 
-        <div class="db-custom-fields" *ngIf="selectedDbPreset === 'custom' || showAdvancedDb">
+        <div class="db-custom-fields" *ngIf="selectedDbPreset === 'custom' || (selectedDbPreset !== 'server' && showAdvancedDb)">
           <div class="db-field-row" *ngIf="selectedDbPreset === 'custom'">
             <div class="form-group compact">
               <label for="dbHost">Host</label>
@@ -172,7 +181,7 @@
       <button 
         type="submit" 
         class="login-btn" 
-        [disabled]="loading || !username || !password || !apiDomain || (selectedDbPreset === 'custom' && !dbHost)">
+        [disabled]="loading || loadingDbConfig || !username || !password || !apiDomain || (selectedDbPreset === 'custom' && !dbHost)">
         <span *ngIf="!loading">Login</span>
         <span *ngIf="loading">Logging in...</span>
       </button>
