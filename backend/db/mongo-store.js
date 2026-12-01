@@ -254,19 +254,46 @@ async function deleteInvestment(id) {
 }
 
 async function addHistory(entry) {
-  const id = await nextId('investment_history');
-  await getDb().collection('investment_history').insertOne({
-    id,
-    investment_id: entry.investment_id,
+  const db = getDb();
+  const investmentId = Number(entry.investment_id);
+  const changeDate = toDateString(entry.change_date);
+  const payload = {
     amount: Number(entry.amount),
     units: entry.units != null ? Number(entry.units) : null,
     nav_price: entry.nav_price != null ? Number(entry.nav_price) : null,
     invested_amount: entry.invested_amount != null ? Number(entry.invested_amount) : null,
-    change_date: toDateString(entry.change_date),
     change_type: entry.change_type,
-    notes: entry.notes || null,
+    notes: entry.notes || null
+  };
+
+  // Same-day import/update: overwrite existing history instead of stacking duplicates.
+  const sameDay = await db.collection('investment_history')
+    .find({ investment_id: investmentId, change_date: changeDate })
+    .sort({ id: -1 })
+    .toArray();
+
+  if (sameDay.length) {
+    const keepId = sameDay[0].id;
+    const dropIds = sameDay.slice(1).map((row) => row.id);
+    if (dropIds.length) {
+      await db.collection('investment_history').deleteMany({ id: { $in: dropIds } });
+    }
+    await db.collection('investment_history').updateOne(
+      { id: keepId },
+      { $set: { ...payload, change_date: changeDate } }
+    );
+    return keepId;
+  }
+
+  const id = await nextId('investment_history');
+  await db.collection('investment_history').insertOne({
+    id,
+    investment_id: investmentId,
+    ...payload,
+    change_date: changeDate,
     created_at: new Date()
   });
+  return id;
 }
 
 async function getAllSubTypeNames() {

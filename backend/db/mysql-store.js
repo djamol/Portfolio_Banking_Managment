@@ -96,6 +96,40 @@ function historyRow(investmentId, data, changeDate, changeType) {
   };
 }
 
+/** Same-day import/update: overwrite the existing history row instead of stacking duplicates. */
+async function upsertHistoryForDate(history) {
+  const pool = getPool();
+  const changeDate = String(history.change_date || '').slice(0, 10);
+  const investmentId = Number(history.investment_id);
+  const [existing] = await pool.query(
+    `SELECT id FROM investment_history
+     WHERE investment_id = ? AND change_date = ?
+     ORDER BY id DESC`,
+    [investmentId, changeDate]
+  );
+
+  if (existing.length) {
+    const keepId = existing[0].id;
+    const dropIds = existing.slice(1).map((row) => row.id);
+    if (dropIds.length) {
+      await pool.query('DELETE FROM investment_history WHERE id IN (?)', [dropIds]);
+    }
+    await updateRow('investment_history', {
+      amount: history.amount,
+      units: history.units,
+      nav_price: history.nav_price,
+      invested_amount: history.invested_amount,
+      change_type: history.change_type,
+      notes: history.notes || null,
+      ...(history.portfolio_id != null ? { portfolio_id: history.portfolio_id } : {})
+    }, keepId);
+    return { id: keepId, action: 'updated' };
+  }
+
+  const result = await insertRow('investment_history', history);
+  return { id: result.insertId, action: 'inserted' };
+}
+
 async function listInvestmentColumns() {
   return [...await tableColumns('investments')];
 }
@@ -199,7 +233,7 @@ async function updateInvestment(id, data) {
     }
     const history = historyRow(id, data, changeDate, 'updated');
     history.portfolio_id = nextPortfolio || oldInvestment[0].portfolio_id || null;
-    await insertRow('investment_history', history);
+    await upsertHistoryForDate(history);
   }
 
   if (nextPortfolio != null && Number(nextPortfolio) !== Number(oldInvestment[0].portfolio_id)) {
@@ -342,7 +376,7 @@ async function upsertImportedInvestment(investment) {
     }, existing.id);
     const history = historyRow(existing.id, investment, investment.investment_date, 'updated');
     history.portfolio_id = row.portfolio_id;
-    await insertRow('investment_history', history);
+    await upsertHistoryForDate(history);
     return { action: 'updated', id: existing.id };
   }
 
