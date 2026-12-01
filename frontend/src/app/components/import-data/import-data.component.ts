@@ -427,9 +427,17 @@ export class ImportDataComponent implements OnInit {
           const previousValue = matches.reduce((total, inv) => total + (Number(inv.amount) || 0), 0);
           const newValue = Number(record.presentValue) || 0;
           const change = newValue - previousValue;
-          record.mutualFundSchemeCode = record.mutualFundSchemeCode
-            || matches.find(inv => inv.mutual_fund_scheme_code)?.mutual_fund_scheme_code
-            || '';
+          // Inherit scheme code only from name matches — never from AMC+category-only hits
+          // (those can be a different fund wrongly sharing a generic category like Mid Cap Fund).
+          if (!record.mutualFundSchemeCode) {
+            const normalize = (value: any) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+            const recordName = normalize(record.originalSchemeName || record.schemeName);
+            const nameMatch = matches.find(inv => {
+              const invName = normalize(inv.mutual_fund_scheme_name);
+              return !!inv.mutual_fund_scheme_code && !!invName && !!recordName && invName === recordName;
+            });
+            record.mutualFundSchemeCode = nameMatch?.mutual_fund_scheme_code || '';
+          }
           return {
             key: this.getRecordKey(record.subTypeName, record.subTypeCategory),
             folioNo: record.folioNo,
@@ -1463,20 +1471,23 @@ export class ImportDataComponent implements OnInit {
         const matchingInvestments = await this.findExistingInvestmentsForRecord(record);
 
         if (matchingInvestments.length > 0) {
-          const categories = new Set(matchingInvestments.map(inv => String(inv.sub_type_category || '').trim().toLowerCase()));
-          if (this.investmentType === 'Mutual Fund' && categories.size > 1) {
-            throw new Error('Multiple existing holdings match this scheme under different categories. Resolve the duplicate holdings before importing.');
-          }
-          // Prefer the holding with the highest amount so FoF / FoF Fund duplicates consolidate
-          matchingInvestments.sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0));
-          const primary = matchingInvestments[0];
+          const toUpdate = this.resolveMatchingHoldingsForImport(matchingInvestments, record);
+          const primary = toUpdate[0];
           // Keep canonical FoF name (without trailing Fund) when updating
           const categoryToKeep = this.canonicalizeFoFCategory(
             record.subTypeCategory || primary.sub_type_category
           );
           await this.updateExistingInvestment(primary, record.presentValue, categoryToKeep, undefined, record);
 
-          for (const duplicate of matchingInvestments.slice(1)) {
+          for (const duplicate of matchingInvestments) {
+            if (duplicate.id === primary.id) continue;
+            // Only remove empty shells or same-category clones. Leave differently
+            // categorized active siblings (e.g. Mid Cap mis-tagged with Large & Mid Cap code).
+            const sameCategory = this.normalizeCategoryKey(duplicate.sub_type_category)
+              === this.normalizeCategoryKey(primary.sub_type_category);
+            if (!this.isEmptyHoldingShell(duplicate) && !sameCategory) {
+              continue;
+            }
             try {
               await this.investmentService.delete(duplicate.id).toPromise();
             } catch (deleteError) {
@@ -1508,6 +1519,50 @@ export class ImportDataComponent implements OnInit {
   private async findExistingInvestmentsForRecord(record: any): Promise<any[]> {
     const existingInvestments = await this.investmentService.getAll().toPromise();
     return (existingInvestments || []).filter(inv => this.investmentMatchesRecord(inv, record));
+  }
+
+  /** Empty legacy shells (0 units + 0 amount) left after category renames. */
+  private isEmptyHoldingShell(inv: any): boolean {
+    return (Number(inv?.units) || 0) <= 0 && (Number(inv?.amount) || 0) <= 0;
+  }
+
+  private normalizeCategoryKey(value: any): string {
+    return String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  }
+
+  private holdingMatchesRecordCategory(inv: any, record: any): boolean {
+    const invCat = this.normalizeCategoryKey(inv?.sub_type_category);
+    return this.getCategoryNameVariants(record?.subTypeCategory)
+      .some(variant => this.normalizeCategoryKey(variant) === invCat);
+  }
+
+  /**
+   * Pick holdings to update when several rows share a scheme code.
+   * Drops empty shells; if categories still conflict, keep the CSV category match.
+   */
+  private resolveMatchingHoldingsForImport(matches: any[], record: any): any[] {
+    let candidates = [...matches];
+    const nonEmpty = candidates.filter(inv => !this.isEmptyHoldingShell(inv));
+    if (nonEmpty.length > 0) {
+      candidates = nonEmpty;
+    }
+
+    const categories = new Set(candidates.map(inv => this.normalizeCategoryKey(inv.sub_type_category)));
+    if (this.investmentType === 'Mutual Fund' && categories.size > 1) {
+      const exact = candidates.filter(inv => this.holdingMatchesRecordCategory(inv, record));
+      if (exact.length === 0) {
+        throw new Error('Multiple existing holdings match this scheme under different categories. Resolve the duplicate holdings before importing.');
+      }
+      candidates = exact;
+      const exactCats = new Set(candidates.map(inv => this.normalizeCategoryKey(inv.sub_type_category)));
+      if (exactCats.size > 1) {
+        throw new Error('Multiple existing holdings match this scheme under different categories. Resolve the duplicate holdings before importing.');
+      }
+    }
+
+    // Prefer highest amount so FoF / FoF Fund duplicates consolidate
+    candidates.sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0));
+    return candidates;
   }
 
   private investmentMatchesRecord(inv: any, record: any): boolean {
