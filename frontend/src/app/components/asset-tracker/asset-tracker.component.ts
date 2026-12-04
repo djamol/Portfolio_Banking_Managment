@@ -68,6 +68,19 @@ export interface AssetTrackerStats {
   healthHints: string[];
 }
 
+export interface DailyReportRow {
+  dateKey: string;
+  dateLabel: string;
+  startAmount: number;
+  endAmount: number;
+  change: number;
+  changePercent: number;
+  snapshotCount: number;
+  bestPercent: number;
+  worstPercent: number;
+  daysGap: number | null;
+}
+
 export interface MonthlyReportRow {
   monthKey: string;
   monthLabel: string;
@@ -186,7 +199,7 @@ export interface CashflowMonthPoint {
 }
 
 export interface PeriodChangeDetail {
-  kind: 'month' | 'year';
+  kind: 'day' | 'month' | 'year';
   label: string;
   fromDate: string;
   toDate: string;
@@ -299,6 +312,11 @@ export class AssetTrackerComponent implements OnInit {
     }]
   };
 
+  dailyReport: DailyReportRow[] = [];
+  dailyPage = 1;
+  dailyPageSize = 31;
+  dailyTotalPages = 0;
+  pagedDailyReport: DailyReportRow[] = [];
   monthlyReport: MonthlyReportRow[] = [];
   yearlyReport: YearlyReportRow[] = [];
   allocationBreakdown: AllocationSlice[] = [];
@@ -590,6 +608,23 @@ export class AssetTrackerComponent implements OnInit {
     ].join(','));
 
     this.downloadCsv(`asset-tracker-snapshots-${this.toDateKey(new Date())}.csv`, [headers.join(','), ...lines].join('\n'));
+  }
+
+  exportDailyCsv() {
+    if (!this.dailyReport.length) return;
+    const headers = ['Date', 'Days gap', 'Snapshots', 'Start', 'End', 'Change', 'Change %', 'Best %', 'Worst %'];
+    const lines = this.dailyReport.map((d) => [
+      d.dateKey,
+      d.daysGap ?? '',
+      d.snapshotCount,
+      d.startAmount.toFixed(2),
+      d.endAmount.toFixed(2),
+      d.change.toFixed(2),
+      d.changePercent.toFixed(4),
+      d.bestPercent.toFixed(4),
+      d.worstPercent.toFixed(4)
+    ].join(','));
+    this.downloadCsv(`asset-tracker-daily-${this.toDateKey(new Date())}.csv`, [headers.join(','), ...lines].join('\n'));
   }
 
   exportMonthlyCsv() {
@@ -941,6 +976,10 @@ export class AssetTrackerComponent implements OnInit {
     this.rows = [];
     this.displayRows = [];
     this.stats = null;
+    this.dailyReport = [];
+    this.pagedDailyReport = [];
+    this.dailyPage = 1;
+    this.dailyTotalPages = 0;
     this.monthlyReport = [];
     this.yearlyReport = [];
     this.allocationBreakdown = [];
@@ -1054,6 +1093,7 @@ export class AssetTrackerComponent implements OnInit {
     });
 
     this.computeStats(latestDate);
+    this.buildDailyReport();
     this.buildMonthlyReport();
     this.buildYearlyReport();
     this.buildRollingReturns();
@@ -1393,6 +1433,76 @@ export class AssetTrackerComponent implements OnInit {
     const snap = this.findSnapshotOnOrBefore(this.allSortedDates, dateKey);
     if (!snap) return null;
     return this.allByDate.get(snap) ?? null;
+  }
+
+  /**
+   * Day return = previous snapshot book → this snapshot's book.
+   * One row per date that has history. Best/Worst % match the monthly
+   * report: with a single point they equal that day's change %.
+   */
+  private buildDailyReport() {
+    if (!this.rows.length) {
+      this.dailyReport = [];
+      this.pagedDailyReport = [];
+      this.dailyTotalPages = 0;
+      return;
+    }
+
+    this.dailyReport = this.rows.map((row, index) => {
+      const prev = index > 0 ? this.rows[index - 1] : null;
+      const startAmount = prev ? prev.amount : row.amount;
+      const endAmount = row.amount;
+      const change = endAmount - startAmount;
+      const changePercent = startAmount !== 0 ? (change / startAmount) * 100 : 0;
+      return {
+        dateKey: row.date,
+        dateLabel: row.dateLabel,
+        startAmount,
+        endAmount,
+        change,
+        changePercent,
+        snapshotCount: 1,
+        bestPercent: changePercent,
+        worstPercent: changePercent,
+        daysGap: row.daysSincePrevious
+      };
+    }).reverse();
+    this.dailyPage = 1;
+    this.applyDailyPage();
+  }
+
+  private applyDailyPage() {
+    const rows = this.dailyReport;
+    const size = this.dailyPageSize > 0 ? this.dailyPageSize : (rows.length || 1);
+    this.dailyTotalPages = rows.length ? Math.max(1, Math.ceil(rows.length / size)) : 0;
+    if (this.dailyPage > this.dailyTotalPages) {
+      this.dailyPage = this.dailyTotalPages || 1;
+    }
+    if (!rows.length) {
+      this.pagedDailyReport = [];
+      return;
+    }
+    const start = (this.dailyPage - 1) * size;
+    this.pagedDailyReport = rows.slice(start, start + size);
+  }
+
+  onDailyPageChange(page: number) {
+    if (page < 1 || page > this.dailyTotalPages) return;
+    this.dailyPage = page;
+    this.applyDailyPage();
+  }
+
+  onDailyPageSizeChange() {
+    this.dailyPage = 1;
+    this.applyDailyPage();
+  }
+
+  get dailyRangeLabel(): string {
+    if (!this.dailyReport.length) return 'No snapshot days';
+    const size = this.dailyPageSize > 0 ? this.dailyPageSize : this.dailyReport.length;
+    const start = (this.dailyPage - 1) * size + 1;
+    const end = Math.min(this.dailyPage * size, this.dailyReport.length);
+    return `${start}–${end} of ${this.dailyReport.length}`;
   }
 
   /**
@@ -2362,6 +2472,28 @@ export class AssetTrackerComponent implements OnInit {
     return !!this.stats && row.amount === this.stats.lowestAmount;
   }
 
+  /** Snapshot days that have a previous book. The opening day is a level, not a change. */
+  private comparableDailyRows(): DailyReportRow[] {
+    const comparable = this.dailyReport.filter((row) => row.daysGap != null);
+    return comparable.length ? comparable : this.dailyReport;
+  }
+
+  get bestDayKey(): string {
+    const rows = this.comparableDailyRows();
+    if (!rows.length) return '';
+    return rows.reduce((best, row) =>
+      row.changePercent > best.changePercent ? row : best
+    ).dateKey;
+  }
+
+  get worstDayKey(): string {
+    const rows = this.comparableDailyRows();
+    if (!rows.length) return '';
+    return rows.reduce((worst, row) =>
+      row.changePercent < worst.changePercent ? row : worst
+    ).dateKey;
+  }
+
   get bestMonthKey(): string {
     if (!this.monthlyReport.length) return '';
     return this.monthlyReport.reduce((best, row) =>
@@ -2435,6 +2567,22 @@ export class AssetTrackerComponent implements OnInit {
   @HostListener('document:keydown.escape')
   onEscapeClosePeriodModal() {
     if (this.showPeriodChangeModal) this.closePeriodChangeModal();
+  }
+
+  openDailyPeriodChange(row: DailyReportRow, event?: Event) {
+    event?.stopPropagation();
+    const index = this.rows.findIndex((r) => r.date === row.dateKey);
+    const prev = index > 0 ? this.rows[index - 1] : null;
+    this.openPeriodChangeDetail({
+      kind: 'day',
+      label: row.dateLabel,
+      fromDate: prev ? prev.date : row.dateKey,
+      toDate: row.dateKey,
+      startAmount: row.startAmount,
+      endAmount: row.endAmount,
+      change: row.change,
+      changePercent: row.changePercent
+    });
   }
 
   openMonthlyPeriodChange(row: MonthlyReportRow, event?: Event) {

@@ -37,6 +37,7 @@
     <button type="button" (click)="scrollToSection('at-cashflow')">Cashflow</button>
     <button type="button" (click)="scrollToSection('at-charts')">Charts</button>
     <button type="button" (click)="scrollToSection('at-calendar')">Calendar</button>
+    <button type="button" (click)="scrollToSection('at-daily')">Daily</button>
     <button type="button" (click)="scrollToSection('at-monthly')">Monthly</button>
     <button type="button" (click)="scrollToSection('at-snapshots')">Snapshots</button>
   </nav>
@@ -718,6 +719,83 @@
           <span class="hm-yoy" *ngIf="cell.yoyLakhLabel" [class.up]="(cell.yoyLakh || 0) > 0" [class.down]="(cell.yoyLakh || 0) < 0">yoy {{ cell.yoyLakhLabel }}</span>
         </ng-container>
       </ng-template>
+    </div>
+
+    <!-- Daily performance report -->
+    <div class="card table-section" id="at-daily" *ngIf="dailyReport.length > 0">
+      <div class="table-header">
+        <div>
+          <h3>Daily Performance Report</h3>
+          <p class="chart-hint">Previous snapshot book vs this day's book. Click Change to see which holdings moved. {{ dailyRangeLabel }}</p>
+        </div>
+        <div class="table-actions">
+          <select [(ngModel)]="dailyPageSize" (ngModelChange)="onDailyPageSizeChange()" class="page-size">
+            <option [ngValue]="31">31 / page</option>
+            <option [ngValue]="90">90 / page</option>
+            <option [ngValue]="365">365 / page</option>
+            <option [ngValue]="0">All</option>
+          </select>
+          <button type="button" class="sort-btn" (click)="exportDailyCsv()">Export daily CSV</button>
+        </div>
+      </div>
+      <div class="table-wrapper monthly-wrapper">
+        <table class="tracker-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th class="num">Snapshots</th>
+              <th class="num">Start</th>
+              <th class="num">End</th>
+              <th class="num">Change</th>
+              <th class="num">Change %</th>
+              <th class="num">Best %</th>
+              <th class="num">Worst %</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let d of pagedDailyReport" [class.best-row]="d.dateKey === bestDayKey" [class.worst-row]="d.dateKey === worstDayKey">
+              <td>
+                {{ d.dateLabel }}
+                <span class="muted" *ngIf="d.daysGap && d.daysGap > 1"> · {{ d.daysGap }}d</span>
+                <span class="badge peak-badge" *ngIf="d.dateKey === bestDayKey">Best</span>
+                <span class="badge trough-badge" *ngIf="d.dateKey === worstDayKey && worstDayKey !== bestDayKey">Worst</span>
+              </td>
+              <td class="num muted">{{ d.snapshotCount }}</td>
+              <td class="num" [title]="formatFullInr(d.startAmount)">{{ getIndianBreakdown(d.startAmount).primaryDisplay }}</td>
+              <td class="num amount-cell" [title]="formatFullInr(d.endAmount)">{{ getIndianBreakdown(d.endAmount).primaryDisplay }}</td>
+              <td class="num">
+                <button
+                  type="button"
+                  class="change-link"
+                  [class.positive]="isPositive(d.change)"
+                  [class.negative]="isNegative(d.change)"
+                  title="Show holdings that changed on {{ d.dateLabel }}"
+                  (click)="openDailyPeriodChange(d, $event)">
+                  {{ formatSignedAmount(d.change) }}
+                </button>
+              </td>
+              <td class="num">
+                <button
+                  type="button"
+                  class="change-link"
+                  [class.positive]="isPositive(d.changePercent)"
+                  [class.negative]="isNegative(d.changePercent)"
+                  title="Show holdings that changed on {{ d.dateLabel }}"
+                  (click)="openDailyPeriodChange(d, $event)">
+                  {{ isPositive(d.changePercent) ? '+' : '' }}{{ d.changePercent | number:'1.2-2' }}%
+                </button>
+              </td>
+              <td class="num positive">{{ d.bestPercent | number:'1.2-2' }}%</td>
+              <td class="num negative">{{ d.worstPercent | number:'1.2-2' }}%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="snapshot-pager" *ngIf="dailyTotalPages > 1">
+        <button type="button" class="sort-btn" (click)="onDailyPageChange(dailyPage - 1)" [disabled]="dailyPage === 1">Previous</button>
+        <span class="muted">Page {{ dailyPage }} of {{ dailyTotalPages }}</span>
+        <button type="button" class="sort-btn" (click)="onDailyPageChange(dailyPage + 1)" [disabled]="dailyPage === dailyTotalPages">Next</button>
+      </div>
     </div>
 
     <!-- Monthly performance report -->
