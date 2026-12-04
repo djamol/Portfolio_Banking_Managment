@@ -58,6 +58,8 @@ export type DeltaRow = {
   amount_to: number | string;
   amount_from: number | string;
   delta: number | string;
+  units_to?: number | string | null;
+  units_from?: number | string | null;
 };
 export type CashflowByMonthRow = { month: string; net_cashflow: number | string; outflow: number | string; inflow: number | string };
 export type InsightsResponse = {

@@ -97,6 +97,21 @@ function amountAsOf(investmentId, asOfDate, historyRows, investmentsById, replac
   return amountAsOfHistoryOnly(investmentId, asOfDate, historyRows);
 }
 
+/** Last non-null history units on/before date; null if units were never stored. */
+function unitsAsOfHistoryOnly(investmentId, asOfDate, historyRows) {
+  const asOf = toDateString(asOfDate);
+  const relevant = historyRows
+    .filter((h) => h.investment_id === investmentId
+      && toDateString(h.change_date) <= asOf
+      && h.units != null && h.units !== '')
+    .sort((a, b) => {
+      const dateCmp = toDateString(b.change_date).localeCompare(toDateString(a.change_date));
+      if (dateCmp !== 0) return dateCmp;
+      return (b.id || 0) - (a.id || 0);
+    });
+  return relevant.length ? Number(relevant[0].units) : null;
+}
+
 /** Last history amount on/before date; 0 if none (no live-amount fallback). */
 function amountAsOfHistoryOnly(investmentId, asOfDate, historyRows) {
   const asOf = toDateString(asOfDate);
@@ -560,7 +575,9 @@ async function getDelta(fromDate, toDate, query = {}) {
         sub_type_category: i.sub_type_category,
         amount_to,
         amount_from,
-        delta: amount_to - amount_from
+        delta: amount_to - amount_from,
+        units_to: unitsAsOfHistoryOnly(i.id, toKey, history),
+        units_from: unitsAsOfHistoryOnly(i.id, fromKey, history)
       };
     })
     .filter((r) => r.delta !== 0)

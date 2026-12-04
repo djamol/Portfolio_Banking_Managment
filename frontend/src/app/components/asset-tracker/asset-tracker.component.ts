@@ -220,6 +220,12 @@ export interface PeriodChangeMover {
   amountTo: number;
   delta: number;
   changePercent: number | null;
+  /** Mutual Fund / ETF only. Null when history never stored units. */
+  tracksUnits: boolean;
+  unitsFrom: number | null;
+  unitsTo: number | null;
+  unitsDelta: number | null;
+  unitsChanged: boolean;
   /** Excel Legacy / Bank Reconstruct snapshot cutovers — not economic P&L. */
   isBookkeeping: boolean;
 }
@@ -235,7 +241,7 @@ export interface PeriodHistoryStep {
 }
 
 type PeriodChangeFilter = 'all' | 'gains' | 'losses';
-type PeriodChangeSortColumn = 'holding' | 'previous' | 'current' | 'change' | 'percent';
+type PeriodChangeSortColumn = 'holding' | 'previous' | 'current' | 'change' | 'percent' | 'units';
 type SortDirection = 'asc' | 'desc';
 type RangePreset = '1m' | '3m' | '6m' | '1y' | 'ytd' | 'all';
 type SnapshotSortColumn = 'date' | 'amount' | 'diffPreviousDate' | 'diffPreviousPercent' | 'daysSincePrevious' | 'diffWithCurrent' | 'percent';
@@ -2731,6 +2737,17 @@ export class AssetTrackerComponent implements OnInit {
           break;
         }
         case 'change':
+          cmp = a.delta - b.delta;
+          break;
+        case 'units': {
+          const au = a.tracksUnits && a.unitsDelta != null ? a.unitsDelta : null;
+          const bu = b.tracksUnits && b.unitsDelta != null ? b.unitsDelta : null;
+          if (au == null && bu == null) cmp = 0;
+          else if (au == null) cmp = dir;
+          else if (bu == null) cmp = -dir;
+          else cmp = au - bu;
+          break;
+        }
         default:
           cmp = a.delta - b.delta;
           break;
@@ -2846,6 +2863,12 @@ export class AssetTrackerComponent implements OnInit {
     const subTypeName = String(row.sub_type_name || '');
     const subTypeCategory = String(row.sub_type_category || '');
     const label = [subTypeName, subTypeCategory].filter(Boolean).join(' · ') || row.investment_type;
+    const tracksUnits = row.investment_type === 'Mutual Fund' || row.investment_type === 'ETF';
+    const unitsFrom = this.toUnits(row.units_from);
+    const unitsTo = this.toUnits(row.units_to);
+    const unitsKnown = unitsFrom != null && unitsTo != null;
+    const unitsDelta = unitsKnown ? unitsTo - unitsFrom : null;
+    const unitsChanged = unitsDelta != null && Math.abs(unitsDelta) > 0.00005;
     return {
       investmentId: Number(row.investment_id),
       platform: String(row.website_app_name || ''),
@@ -2857,8 +2880,36 @@ export class AssetTrackerComponent implements OnInit {
       amountTo,
       delta,
       changePercent: amountFrom !== 0 ? (delta / amountFrom) * 100 : null,
+      tracksUnits,
+      unitsFrom,
+      unitsTo,
+      unitsDelta,
+      unitsChanged,
       isBookkeeping: this.isBookkeepingCutoverHolding(subTypeName, subTypeCategory)
     };
+  }
+
+  private toUnits(value: number | string | null | undefined): number | null {
+    if (value == null || value === '') return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  formatSignedUnits(value: number): string {
+    const abs = Math.abs(value).toLocaleString('en-IN', { maximumFractionDigits: 4 });
+    if (value > 0) return `+${abs}`;
+    if (value < 0) return `-${abs}`;
+    return abs;
+  }
+
+  formatUnits(value: number): string {
+    return value.toLocaleString('en-IN', { maximumFractionDigits: 4 });
+  }
+
+  unitsChangeTitle(mover: PeriodChangeMover): string {
+    if (mover.unitsFrom == null || mover.unitsTo == null) return 'Units were not stored on these snapshots';
+    const move = mover.unitsChanged ? this.formatSignedUnits(mover.unitsDelta || 0) : 'unchanged';
+    return `Units ${this.formatUnits(mover.unitsFrom)} → ${this.formatUnits(mover.unitsTo)} (${move})`;
   }
 
   /**

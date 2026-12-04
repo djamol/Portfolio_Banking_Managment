@@ -40,6 +40,19 @@ function amountAsOfSubquery(investmentAlias, asOfDateExpr) {
   )`;
 }
 
+/** Latest recorded units on or before a date. NULL when history never stored units. */
+function unitsAsOfHistorySubquery(investmentAlias, asOfDateExpr) {
+  return `(
+    SELECT ih.units
+    FROM investment_history ih
+    WHERE ih.investment_id = ${investmentAlias}.id
+      AND ih.change_date <= ${asOfDateExpr}
+      AND ih.units IS NOT NULL
+    ORDER BY ih.change_date DESC, ih.id DESC
+    LIMIT 1
+  )`;
+}
+
 /** History-only as-of amount (0 when no row on/before the date). Used by /delta. */
 function amountAsOfHistorySubquery(investmentAlias, asOfDateExpr) {
   return `COALESCE(
@@ -237,6 +250,7 @@ module.exports = {
   resolveSeriesBreakdown,
   amountAsOfSubquery,
   amountAsOfHistorySubquery,
+  unitsAsOfHistorySubquery,
   currentAmountSubquery,
   buildInvestmentFilterClauses,
   buildAmountFilterClauses,

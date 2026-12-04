@@ -1133,6 +1133,7 @@
               <th class="num sortable" (click)="onPeriodChangeSort('previous')">Previous {{ periodChangeSortIcon('previous') }}</th>
               <th class="num sortable" (click)="onPeriodChangeSort('current')">Current {{ periodChangeSortIcon('current') }}</th>
               <th class="num sortable" (click)="onPeriodChangeSort('change')">Change {{ periodChangeSortIcon('change') }}</th>
+              <th class="num sortable" (click)="onPeriodChangeSort('units')">Units {{ periodChangeSortIcon('units') }}</th>
               <th class="num sortable" (click)="onPeriodChangeSort('percent')">% {{ periodChangeSortIcon('percent') }}</th>
             </tr>
           </thead>
@@ -1166,6 +1167,18 @@
                   [title]="formatFullInr(mover.delta)">
                   {{ formatSignedAmount(mover.delta) }}
                 </td>
+                <td class="num" [title]="mover.tracksUnits ? unitsChangeTitle(mover) : ''">
+                  <ng-container *ngIf="mover.tracksUnits && mover.unitsDelta !== null; else noUnits">
+                    <span
+                      *ngIf="mover.unitsChanged"
+                      [class.positive]="isPositive(mover.unitsDelta)"
+                      [class.negative]="isNegative(mover.unitsDelta)">
+                      {{ formatSignedUnits(mover.unitsDelta) }}
+                    </span>
+                    <span *ngIf="!mover.unitsChanged" class="muted">same</span>
+                  </ng-container>
+                  <ng-template #noUnits><span class="muted">—</span></ng-template>
+                </td>
                 <td
                   class="num"
                   [class.positive]="mover.changePercent !== null && isPositive(mover.changePercent)"
@@ -1177,7 +1190,7 @@
                 </td>
               </tr>
               <tr *ngIf="expandedMoverId === mover.investmentId" class="mover-history-row">
-                <td colspan="5">
+                <td colspan="6">
                   <div class="mover-history" *ngIf="moverHistoryLoading">Loading history…</div>
                   <div class="error-message" *ngIf="moverHistoryError">{{ moverHistoryError }}</div>
                   <div class="empty-preview" *ngIf="!moverHistoryLoading && !moverHistoryError && !moverHistorySteps.length">

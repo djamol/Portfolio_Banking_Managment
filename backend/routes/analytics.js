@@ -6,6 +6,7 @@ const { appendIgnorePlatformClause } = require('../utils/ignore-platform');
 const {
   amountAsOfSubquery,
   amountAsOfHistorySubquery,
+  unitsAsOfHistorySubquery,
   currentAmountSubquery,
   buildInvestmentFilterClauses,
   buildAmountFilterClauses,
@@ -641,13 +642,15 @@ router.get('/delta', async (req, res) => {
         i.sub_type_category,
         ${amountAsOfHistorySubquery('i', '?')} AS amount_to,
         ${amountAsOfHistorySubquery('i', '?')} AS amount_from,
-        (${amountAsOfHistorySubquery('i', '?')}) - (${amountAsOfHistorySubquery('i', '?')}) AS delta
+        (${amountAsOfHistorySubquery('i', '?')}) - (${amountAsOfHistorySubquery('i', '?')}) AS delta,
+        ${unitsAsOfHistorySubquery('i', '?')} AS units_to,
+        ${unitsAsOfHistorySubquery('i', '?')} AS units_from
       FROM investments i
       WHERE ((${amountAsOfHistorySubquery('i', '?')}) - (${amountAsOfHistorySubquery('i', '?')})) <> 0
       ${filterSql}
       ORDER BY delta DESC
       `,
-      [toDate, fromDate, toDate, fromDate, toDate, fromDate, ...filterParams]
+      [toDate, fromDate, toDate, fromDate, toDate, fromDate, toDate, fromDate, ...filterParams]
     );
 
     res.json({
