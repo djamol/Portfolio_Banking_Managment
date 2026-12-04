@@ -502,30 +502,76 @@ async function ensureInvCategoryId(connection, cache, categoryName) {
   return ensureNamedId(connection, cache.invCategories, 'investment_categories', categoryName);
 }
 
+function normalizeSchemeCode(value) {
+  if (value == null) return null;
+  let text = String(value).trim();
+  if (!text || text.toLowerCase() === 'null') return null;
+  if (/^\d+\.0+$/.test(text)) text = text.replace(/\.0+$/, '');
+  return text;
+}
+
+async function findSchemeIdByCode(connection, code) {
+  const [rows] = await connection.query(
+    'SELECT id FROM mutual_fund_schemes WHERE TRIM(scheme_code) = ? ORDER BY id ASC LIMIT 1',
+    [code]
+  );
+  return rows[0] ? rows[0].id : null;
+}
+
+/** Same display name with no scheme code. Does not attach to a different coded plan. */
+async function findSchemeIdByName(connection, name) {
+  const [rows] = await connection.query(
+    `SELECT id FROM mutual_fund_schemes
+     WHERE scheme_name = ?
+       AND (scheme_code IS NULL OR TRIM(scheme_code) = '')
+     ORDER BY id ASC
+     LIMIT 1`,
+    [name]
+  );
+  return rows[0] ? rows[0].id : null;
+}
+
+/**
+ * Reuse mutual_fund_schemes by scheme_code. A code that is already in the
+ * table keeps that row — imports must not insert a second entry for it.
+ */
 async function ensureSchemeId(connection, cache, schemeCode, schemeName) {
-  const code = schemeCode != null && String(schemeCode).trim() ? String(schemeCode).trim() : null;
+  const code = normalizeSchemeCode(schemeCode);
   const name = schemeName != null && String(schemeName).trim() ? String(schemeName).trim() : null;
   if (!code && !name) return null;
-  const key = `${code || ''}|${name || ''}`;
-  if (cache.schemes.has(key)) return cache.schemes.get(key);
 
-  if (code) {
-    const [byCode] = await connection.query(
-      'SELECT id FROM mutual_fund_schemes WHERE scheme_code = ? LIMIT 1',
-      [code]
-    );
-    if (byCode[0]) {
-      cache.schemes.set(key, byCode[0].id);
-      return byCode[0].id;
-    }
+  if (code && cache.schemes.has(`c:${code}`)) return cache.schemes.get(`c:${code}`);
+  if (!code && name && cache.schemes.has(`n:${name.toLowerCase()}`)) {
+    return cache.schemes.get(`n:${name.toLowerCase()}`);
   }
 
-  const [result] = await connection.query(
-    'INSERT INTO mutual_fund_schemes (scheme_code, scheme_name) VALUES (?, ?)',
-    [code, name || code]
-  );
-  cache.schemes.set(key, result.insertId);
-  return result.insertId;
+  const remember = (id, cacheName) => {
+    if (code) cache.schemes.set(`c:${code}`, id);
+    if (cacheName && name) cache.schemes.set(`n:${name.toLowerCase()}`, id);
+    return id;
+  };
+
+  if (code) {
+    const existing = await findSchemeIdByCode(connection, code);
+    if (existing) return remember(existing, false);
+  } else if (name) {
+    const existing = await findSchemeIdByName(connection, name);
+    if (existing) return remember(existing, true);
+  }
+
+  try {
+    const [result] = await connection.query(
+      'INSERT INTO mutual_fund_schemes (scheme_code, scheme_name) VALUES (?, ?)',
+      [code, name || code]
+    );
+    return remember(result.insertId, !code);
+  } catch (error) {
+    if (code && error && (error.code === 'ER_DUP_ENTRY' || /Duplicate entry/i.test(error.message || ''))) {
+      const existing = await findSchemeIdByCode(connection, code);
+      if (existing) return remember(existing, false);
+    }
+    throw error;
+  }
 }
 
 async function insertNormalizedBankAccounts(connection, rows, cache) {
