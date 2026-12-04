@@ -1044,7 +1044,7 @@
       <button type="button" class="close-btn" (click)="closePeriodChangeModal()" aria-label="Close">×</button>
     </div>
 
-    <div class="modal-body">
+    <div class="modal-body period-change-summary">
       <div class="period-summary">
         <div class="period-kpi">
           <span class="pm-label">Start</span>
@@ -1074,7 +1074,7 @@
         <div class="period-kpi" *ngIf="!periodChangeLoading">
           <span class="pm-label">Movers</span>
           <span class="pm-value">
-            {{ visiblePeriodChangeMovers.length }}
+            {{ periodChangeScopedMovers.length }}
             <small class="muted">
               · {{ periodChangeGainCount }} up / {{ periodChangeLossCount }} down
             </small>
@@ -1095,7 +1095,7 @@
       <div class="period-toolbar" *ngIf="!periodChangeLoading && !periodChangeError">
         <div class="period-filter-tabs">
           <button type="button" class="sort-btn" [class.active]="periodChangeFilter === 'all'" (click)="setPeriodChangeFilter('all')">
-            All ({{ visiblePeriodChangeMovers.length }})
+            All ({{ periodChangeScopedMovers.length }})
           </button>
           <button type="button" class="sort-btn" [class.active]="periodChangeFilter === 'gains'" (click)="setPeriodChangeFilter('gains')">
             Gains ({{ periodChangeGainCount }})
@@ -1104,16 +1104,61 @@
             Losses ({{ periodChangeLossCount }})
           </button>
         </div>
-        <input
-          type="search"
-          class="snapshot-search"
-          [(ngModel)]="periodChangeSearch"
-          placeholder="Search platform, type, holding">
+        <div class="period-toolbar-actions">
+          <input
+            type="search"
+            class="snapshot-search"
+            [(ngModel)]="periodChangeSearch"
+            placeholder="Search platform, type, holding">
+          <button
+            type="button"
+            class="sort-btn"
+            *ngIf="hasPeriodChangeDimensionFilters"
+            (click)="clearPeriodChangeDimensionFilters()">
+            Clear filters
+          </button>
+        </div>
       </div>
 
+      <div class="period-dimension-filters" *ngIf="!periodChangeLoading && !periodChangeError && visiblePeriodChangeMovers.length">
+        <app-multi-select-filter
+          label="Type"
+          [options]="periodChangeTypeOptions"
+          placeholder="All types"
+          allLabel="All types"
+          [(selected)]="periodChangeTypeFilter"
+          (selectedChange)="onPeriodChangeTypeChange()">
+        </app-multi-select-filter>
+        <app-multi-select-filter
+          label="Sub type"
+          [options]="periodChangeSubTypeOptions"
+          placeholder="All sub types"
+          allLabel="All sub types"
+          [(selected)]="periodChangeSubTypeFilter"
+          (selectedChange)="onPeriodChangeSubTypeChange()">
+        </app-multi-select-filter>
+        <app-multi-select-filter
+          label="Category"
+          [options]="periodChangeCategoryOptions"
+          placeholder="All categories"
+          allLabel="All categories"
+          [(selected)]="periodChangeCategoryFilter">
+        </app-multi-select-filter>
+        <app-multi-select-filter
+          label="Platform"
+          [options]="periodChangePlatformOptions"
+          placeholder="All platforms"
+          allLabel="All platforms"
+          [(selected)]="periodChangePlatformFilter">
+        </app-multi-select-filter>
+      </div>
+    </div>
+
+    <div class="modal-body period-change-list">
       <div class="period-split" *ngIf="!periodChangeLoading && visiblePeriodChangeMovers.length">
         <span class="positive">Gains {{ formatSignedAmount(periodChangeGainTotal) }}</span>
         <span class="negative">Losses {{ formatSignedAmount(periodChangeLossTotal) }}</span>
+        <span class="muted" *ngIf="hasPeriodChangeDimensionFilters">filtered holdings</span>
       </div>
 
       <div class="loading" *ngIf="periodChangeLoading">Loading holding changes…</div>

@@ -1498,8 +1498,29 @@
   box-shadow: var(--app-shadow-in-sm);
 }
 
+.period-change-modal {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .period-change-modal .modal-body {
   padding: 16px 20px;
+}
+
+.period-change-modal .period-change-summary {
+  overflow: visible;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 5;
+  padding-bottom: 8px;
+}
+
+.period-change-modal .period-change-list {
+  overflow: auto;
+  flex: 1 1 auto;
+  min-height: 180px;
+  padding-top: 4px;
 }
 
 .period-change-modal .modal-footer {
@@ -1583,6 +1604,45 @@
   margin-bottom: 10px;
 }
 
+.period-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.period-dimension-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 12px;
+  align-items: end;
+  position: relative;
+  z-index: 4;
+}
+
+:host ::ng-deep .period-dimension-filters .multi-select-panel {
+  z-index: 30;
+  width: max(100%, 260px);
+  max-width: min(420px, 70vw);
+}
+
+:host ::ng-deep .period-dimension-filters .multi-select-option span {
+  white-space: normal;
+  line-height: 1.3;
+}
+
+:host ::ng-deep .period-dimension-filters app-multi-select-filter:nth-child(3) .multi-select-panel,
+:host ::ng-deep .period-dimension-filters app-multi-select-filter:nth-child(4) .multi-select-panel {
+  left: auto;
+  right: 0;
+}
+
+@media (max-width: 720px) {
+  .period-dimension-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 .bookkeeping-badge {
   display: inline-block;
   margin-left: 6px;
@@ -1621,8 +1681,7 @@
 }
 
 .period-movers-wrap {
-  max-height: 48vh;
-  overflow: auto;
+  overflow: visible;
 }
 
 .mover-row {

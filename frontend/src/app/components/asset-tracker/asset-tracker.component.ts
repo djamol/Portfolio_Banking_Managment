@@ -368,6 +368,10 @@ export class AssetTrackerComponent implements OnInit {
   periodChangeMovers: PeriodChangeMover[] = [];
   periodChangeFilter: PeriodChangeFilter = 'all';
   periodChangeSearch = '';
+  periodChangeTypeFilter: string[] = [];
+  periodChangeSubTypeFilter: string[] = [];
+  periodChangeCategoryFilter: string[] = [];
+  periodChangePlatformFilter: string[] = [];
   periodChangeSortBy: PeriodChangeSortColumn = 'change';
   periodChangeSortDir: SortDirection = 'desc';
   /** Hide Excel Legacy / Bank Reconstruct cutovers by default — they are bookkeeping, not market moves. */
@@ -2652,8 +2656,7 @@ export class AssetTrackerComponent implements OnInit {
     this.periodChangeError = '';
     this.periodChangeDetail = null;
     this.periodChangeMovers = [];
-    this.periodChangeFilter = 'all';
-    this.periodChangeSearch = '';
+    this.resetPeriodChangeFilters();
     this.periodChangeSortBy = 'change';
     this.periodChangeSortDir = 'desc';
     this.showBookkeepingCutovers = false;
@@ -2688,6 +2691,82 @@ export class AssetTrackerComponent implements OnInit {
     return this.periodChangeMovers.filter((m) => !m.isBookkeeping);
   }
 
+  get periodChangeTypeOptions(): string[] {
+    return this.uniqueLabels(this.visiblePeriodChangeMovers.map((m) => m.investmentType));
+  }
+
+  get periodChangeSubTypeOptions(): string[] {
+    return this.uniqueLabels(this.moversMatchingPeriodTypes().map((m) => m.subTypeName));
+  }
+
+  get periodChangeCategoryOptions(): string[] {
+    return this.uniqueLabels(this.moversMatchingPeriodTypesAndSubTypes().map((m) => m.subTypeCategory));
+  }
+
+  get periodChangePlatformOptions(): string[] {
+    return this.uniqueLabels(this.visiblePeriodChangeMovers.map((m) => m.platform));
+  }
+
+  get hasPeriodChangeDimensionFilters(): boolean {
+    return (
+      this.periodChangeTypeFilter.length > 0 ||
+      this.periodChangeSubTypeFilter.length > 0 ||
+      this.periodChangeCategoryFilter.length > 0 ||
+      this.periodChangePlatformFilter.length > 0
+    );
+  }
+
+  /** Bookkeeping-visible movers narrowed by type, sub type, category, and platform. */
+  get periodChangeScopedMovers(): PeriodChangeMover[] {
+    return this.visiblePeriodChangeMovers.filter((m) => this.matchesPeriodChangeDimensions(m));
+  }
+
+  onPeriodChangeTypeChange() {
+    this.periodChangeSubTypeFilter = pruneSelections(this.periodChangeSubTypeFilter, this.periodChangeSubTypeOptions);
+    this.periodChangeCategoryFilter = pruneSelections(this.periodChangeCategoryFilter, this.periodChangeCategoryOptions);
+  }
+
+  onPeriodChangeSubTypeChange() {
+    this.periodChangeCategoryFilter = pruneSelections(this.periodChangeCategoryFilter, this.periodChangeCategoryOptions);
+  }
+
+  clearPeriodChangeDimensionFilters() {
+    this.periodChangeTypeFilter = [];
+    this.periodChangeSubTypeFilter = [];
+    this.periodChangeCategoryFilter = [];
+    this.periodChangePlatformFilter = [];
+  }
+
+  private resetPeriodChangeFilters() {
+    this.periodChangeFilter = 'all';
+    this.periodChangeSearch = '';
+    this.clearPeriodChangeDimensionFilters();
+  }
+
+  private moversMatchingPeriodTypes(): PeriodChangeMover[] {
+    if (!this.periodChangeTypeFilter.length) return this.visiblePeriodChangeMovers;
+    return this.visiblePeriodChangeMovers.filter((m) => this.periodChangeTypeFilter.includes(m.investmentType));
+  }
+
+  private moversMatchingPeriodTypesAndSubTypes(): PeriodChangeMover[] {
+    const source = this.moversMatchingPeriodTypes();
+    if (!this.periodChangeSubTypeFilter.length) return source;
+    return source.filter((m) => this.periodChangeSubTypeFilter.includes(m.subTypeName));
+  }
+
+  private matchesPeriodChangeDimensions(m: PeriodChangeMover): boolean {
+    if (this.periodChangeTypeFilter.length && !this.periodChangeTypeFilter.includes(m.investmentType)) return false;
+    if (this.periodChangeSubTypeFilter.length && !this.periodChangeSubTypeFilter.includes(m.subTypeName)) return false;
+    if (this.periodChangeCategoryFilter.length && !this.periodChangeCategoryFilter.includes(m.subTypeCategory)) return false;
+    if (this.periodChangePlatformFilter.length && !this.periodChangePlatformFilter.includes(m.platform)) return false;
+    return true;
+  }
+
+  private uniqueLabels(values: string[]): string[] {
+    return [...new Set(values.map((value) => value.trim()).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  }
+
   get periodChangeBookkeepingCount(): number {
     return this.periodChangeMovers.filter((m) => m.isBookkeeping).length;
   }
@@ -2700,7 +2779,7 @@ export class AssetTrackerComponent implements OnInit {
 
   get filteredPeriodChangeMovers(): PeriodChangeMover[] {
     const q = this.periodChangeSearch.trim().toLowerCase();
-    const rows = this.visiblePeriodChangeMovers.filter((m) => {
+    const rows = this.periodChangeScopedMovers.filter((m) => {
       if (this.periodChangeFilter === 'gains' && m.delta <= 0) return false;
       if (this.periodChangeFilter === 'losses' && m.delta >= 0) return false;
       if (!q) return true;
@@ -2761,19 +2840,19 @@ export class AssetTrackerComponent implements OnInit {
   }
 
   get periodChangeGainTotal(): number {
-    return this.visiblePeriodChangeMovers.filter((m) => m.delta > 0).reduce((s, m) => s + m.delta, 0);
+    return this.periodChangeScopedMovers.filter((m) => m.delta > 0).reduce((s, m) => s + m.delta, 0);
   }
 
   get periodChangeLossTotal(): number {
-    return this.visiblePeriodChangeMovers.filter((m) => m.delta < 0).reduce((s, m) => s + m.delta, 0);
+    return this.periodChangeScopedMovers.filter((m) => m.delta < 0).reduce((s, m) => s + m.delta, 0);
   }
 
   get periodChangeGainCount(): number {
-    return this.visiblePeriodChangeMovers.filter((m) => m.delta > 0).length;
+    return this.periodChangeScopedMovers.filter((m) => m.delta > 0).length;
   }
 
   get periodChangeLossCount(): number {
-    return this.visiblePeriodChangeMovers.filter((m) => m.delta < 0).length;
+    return this.periodChangeScopedMovers.filter((m) => m.delta < 0).length;
   }
 
   toggleMoverHistory(mover: PeriodChangeMover) {
@@ -2835,8 +2914,7 @@ export class AssetTrackerComponent implements OnInit {
     this.periodChangeLoading = true;
     this.periodChangeError = '';
     this.periodChangeMovers = [];
-    this.periodChangeFilter = 'all';
-    this.periodChangeSearch = '';
+    this.resetPeriodChangeFilters();
     this.periodChangeSortBy = 'change';
     this.periodChangeSortDir = 'desc';
     this.showBookkeepingCutovers = false;
