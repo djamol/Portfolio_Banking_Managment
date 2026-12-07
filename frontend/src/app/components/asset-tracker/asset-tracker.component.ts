@@ -93,7 +93,11 @@ export interface MonthlyReportRow {
   worstPercent: number;
   /** Net change for this row's calendar year (sum of that year's monthly changes). */
   yearIncrement: number;
-  /** This month's change as a percent of yearIncrement. Null when the year is flat. */
+  /**
+   * This month's change as a percent of the year's total increment.
+   * The base is the size of that total, so a gain month stays positive
+   * even when the year itself finished down. Null when the year is flat.
+   */
   yearSharePercent: number | null;
 }
 
@@ -1590,8 +1594,9 @@ export class AssetTrackerComponent implements OnInit {
 
     this.monthlyReport = chronological.map((row) => {
       const yearIncrement = yearIncrementByYear.get(row.monthKey.slice(0, 4)) ?? 0;
-      const yearSharePercent = Math.abs(yearIncrement) >= 0.005
-        ? (row.change / yearIncrement) * 100
+      const yearBase = Math.abs(yearIncrement);
+      const yearSharePercent = yearBase >= 0.005
+        ? (row.change / yearBase) * 100
         : null;
       return { ...row, yearIncrement, yearSharePercent };
     }).reverse();
