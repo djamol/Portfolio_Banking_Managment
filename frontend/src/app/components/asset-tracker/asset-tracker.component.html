@@ -803,7 +803,7 @@
       <div class="table-header">
         <div>
           <h3>Monthly Performance Report</h3>
-          <p class="chart-hint">Previous month-end vs this month-end book. Click Change to see which holdings moved.</p>
+          <p class="chart-hint">Previous month-end vs this month-end book. YTD is the change from the start of that year through this month. Click Change to see which holdings moved.</p>
         </div>
         <button type="button" class="sort-btn" (click)="exportMonthlyCsv()">Export monthly CSV</button>
       </div>
@@ -817,6 +817,7 @@
               <th class="num">End</th>
               <th class="num">Change</th>
               <th class="num">Change %</th>
+              <th class="num" title="Change amount and percent from the start of that year through this month">YTD</th>
               <th class="num">Best %</th>
               <th class="num">Worst %</th>
             </tr>
@@ -852,6 +853,23 @@
                   (click)="openMonthlyPeriodChange(m, $event)">
                   {{ isPositive(m.changePercent) ? '+' : '' }}{{ m.changePercent | number:'1.2-2' }}%
                 </button>
+              </td>
+              <td class="num ytd-cell" [title]="ytdTitle(m)">
+                <span
+                  class="ytd-amt"
+                  [class.positive]="isPositive(m.ytdChange)"
+                  [class.negative]="isNegative(m.ytdChange)">
+                  {{ formatSignedAmount(m.ytdChange) }}
+                </span>
+                <span
+                  class="ytd-pct"
+                  [class.positive]="m.ytdChangePercent != null && isPositive(m.ytdChangePercent)"
+                  [class.negative]="m.ytdChangePercent != null && isNegative(m.ytdChangePercent)">
+                  <ng-container *ngIf="m.ytdChangePercent != null; else flatYtd">
+                    {{ isPositive(m.ytdChangePercent) ? '+' : '' }}{{ m.ytdChangePercent | number:'1.2-2' }}%
+                  </ng-container>
+                  <ng-template #flatYtd>—</ng-template>
+                </span>
               </td>
               <td class="num positive">{{ m.bestPercent | number:'1.2-2' }}%</td>
               <td class="num negative">{{ m.worstPercent | number:'1.2-2' }}%</td>

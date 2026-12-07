@@ -91,6 +91,12 @@ export interface MonthlyReportRow {
   snapshotCount: number;
   bestPercent: number;
   worstPercent: number;
+  /** Book at the start of this calendar year (prior year-end, or the first snapshot). */
+  yearStartAmount: number;
+  /** Change from yearStartAmount through this month-end. */
+  ytdChange: number;
+  /** ytdChange as a percent of yearStartAmount. Null when the year opened at zero. */
+  ytdChangePercent: number | null;
 }
 
 export interface YearlyReportRow {
@@ -639,7 +645,7 @@ export class AssetTrackerComponent implements OnInit {
 
   exportMonthlyCsv() {
     if (!this.monthlyReport.length) return;
-    const headers = ['Month', 'Snapshots', 'Start', 'End', 'Change', 'Change %', 'Best %', 'Worst %'];
+    const headers = ['Month', 'Snapshots', 'Start', 'End', 'Change', 'Change %', 'YTD change', 'YTD change %', 'Best %', 'Worst %'];
     const lines = this.monthlyReport.map((m) => [
       m.monthLabel,
       m.snapshotCount,
@@ -647,6 +653,8 @@ export class AssetTrackerComponent implements OnInit {
       m.endAmount.toFixed(2),
       m.change.toFixed(2),
       m.changePercent.toFixed(4),
+      m.ytdChange.toFixed(2),
+      m.ytdChangePercent == null ? '' : m.ytdChangePercent.toFixed(4),
       m.bestPercent.toFixed(4),
       m.worstPercent.toFixed(4)
     ].join(','));
@@ -1537,7 +1545,7 @@ export class AssetTrackerComponent implements OnInit {
       snapsByMonth.set(key, list);
     }
 
-    this.monthlyReport = monthKeys.map((monthKey) => {
+    const chronological = monthKeys.map((monthKey) => {
       const asOf = this.periodEndAsOf(monthKey, latestDate);
       const endAmount = this.amountOnOrBefore(asOf);
       const [y, m] = monthKey.split('-').map(Number);
@@ -1574,7 +1582,33 @@ export class AssetTrackerComponent implements OnInit {
         bestPercent: periodPercents.length ? Math.max(...periodPercents) : changePercent,
         worstPercent: periodPercents.length ? Math.min(...periodPercents) : changePercent
       };
+    });
+
+    const yearStartByYear = new Map<string, number>();
+    for (const row of chronological) {
+      const year = row.monthKey.slice(0, 4);
+      if (!yearStartByYear.has(year)) {
+        yearStartByYear.set(year, row.startAmount);
+      }
+    }
+
+    this.monthlyReport = chronological.map((row) => {
+      const yearStartAmount = yearStartByYear.get(row.monthKey.slice(0, 4)) ?? row.startAmount;
+      const ytdChange = row.endAmount - yearStartAmount;
+      const ytdChangePercent = yearStartAmount !== 0 ? (ytdChange / yearStartAmount) * 100 : null;
+      return { ...row, yearStartAmount, ytdChange, ytdChangePercent };
     }).reverse();
+  }
+
+  ytdTitle(row: MonthlyReportRow): string {
+    const year = row.monthKey.slice(0, 4);
+    const opened = this.formatFullInr(row.yearStartAmount);
+    const amount = this.formatSignedAmount(row.ytdChange);
+    if (row.ytdChangePercent == null) {
+      return `${year} opened at ${opened}. Year-to-date change through ${row.monthLabel} is ${amount}.`;
+    }
+    const sign = row.ytdChangePercent > 0 ? '+' : '';
+    return `${year} opened at ${opened}. Through ${row.monthLabel}: ${amount} (${sign}${row.ytdChangePercent.toFixed(2)}%).`;
   }
 
   /** Year return = prior Dec 31 book → this year-end book (latest day if year is open). */
@@ -2338,12 +2372,12 @@ export class AssetTrackerComponent implements OnInit {
     return Math.max(0, Math.round(ms / (1000 * 60 * 60 * 24)));
   }
 
-  isNegative(value: number): boolean {
-    return value < 0;
+  isNegative(value: number | null | undefined): boolean {
+    return (value ?? 0) < 0;
   }
 
-  isPositive(value: number): boolean {
-    return value > 0;
+  isPositive(value: number | null | undefined): boolean {
+    return (value ?? 0) > 0;
   }
 
   getIndianBreakdown(value: number): IndianAmountBreakdown {

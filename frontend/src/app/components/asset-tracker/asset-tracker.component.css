@@ -866,6 +866,20 @@
   color: var(--app-muted);
 }
 
+.ytd-cell {
+  white-space: nowrap;
+}
+
+.ytd-amt {
+  font-weight: 700;
+  margin-right: 8px;
+}
+
+.ytd-pct {
+  font-weight: 600;
+  font-size: 0.78rem;
+}
+
 .tracker-table .positive {
   color: var(--app-success);
 }
