@@ -224,14 +224,20 @@ jobs:
           set -euo pipefail
           URL="${DA_HEALTH_URL:-https://patilweb.com/v1/api/health}"
           echo "Waiting for ${URL} …"
+          BODY="$(mktemp)"
           for i in 1 2 3 4 5 6; do
-            if curl -fsS --max-time 20 "$URL"; then
+            CODE="$(curl -sS -o "$BODY" -w "%{http_code}" --max-time 20 "$URL" || true)"
+            if [ "$CODE" = "200" ] && grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"' "$BODY"; then
+              cat "$BODY"
               echo
               echo "Health OK"
               exit 0
             fi
-            echo "Attempt ${i} failed; sleeping 10s…"
+            echo "Attempt ${i} returned HTTP ${CODE}; sleeping 10s…"
             sleep 10
           done
-          echo "::error::Health check failed after deploy. Restart the Node app in DirectAdmin and confirm DA_BE_PATH / DA_HEALTH_URL."
+          echo "Last response:"
+          head -c 400 "$BODY" || true
+          echo
+          echo "::error::Health check failed. ${URL} must return JSON from the Node app. If the body is the PatilWeb marketing page, nginx or the domain rewrite is only passing /v1 itself to Passenger. In DirectAdmin → Custom HTTPD → nginx, proxy the whole prefix to the app port (Passenger log shows the port, often 8090): location ^~ /v1/ { proxy_pass http://127.0.0.1:8090; proxy_set_header Host \$host; proxy_set_header X-Forwarded-Proto \$scheme; proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for; }"
           exit 1

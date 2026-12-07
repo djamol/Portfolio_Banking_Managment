@@ -27,8 +27,9 @@ const fdAnalyticsRoutes = require('./routes/fd-analytics');
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
-// DirectAdmin Application URL path (e.g. /v1). Proxy forwards the full path.
-const BASE_PATH = String(process.env.BASE_PATH || '/v1').replace(/\/$/, '') || '';
+// Application URL in the Node.js selector (e.g. /v1). Passenger may forward
+// that prefix or strip it. Requests are normalized to the router root either way.
+const BASE_PATH = String(process.env.PASSENGER_BASE_URI || process.env.BASE_PATH || '/v1').replace(/\/$/, '') || '';
 const publicPath = path.join(__dirname, 'public');
 const hasFrontend = fs.existsSync(path.join(publicPath, 'index.html'));
 
@@ -139,7 +140,20 @@ if (hasFrontend) {
   });
 }
 
-app.use(BASE_PATH || '/', router);
+if (BASE_PATH) {
+  app.use((req, _res, next) => {
+    const url = req.url || '/';
+    if (url === BASE_PATH) {
+      req.url = '/';
+    } else if (url.startsWith(`${BASE_PATH}/`)) {
+      req.url = url.slice(BASE_PATH.length) || '/';
+    } else if (url.startsWith(`${BASE_PATH}?`)) {
+      req.url = `/${url.slice(BASE_PATH.length)}`;
+    }
+    next();
+  });
+}
+app.use('/', router);
 
 logger.info('Initializing database before binding HTTP port', {
   note: 'Health checks will fail until database connection succeeds'
