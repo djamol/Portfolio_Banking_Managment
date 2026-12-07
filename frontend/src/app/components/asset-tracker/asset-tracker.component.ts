@@ -91,12 +91,10 @@ export interface MonthlyReportRow {
   snapshotCount: number;
   bestPercent: number;
   worstPercent: number;
-  /** Book at the start of this calendar year (prior year-end, or the first snapshot). */
-  yearStartAmount: number;
-  /** Change from yearStartAmount through this month-end. */
-  ytdChange: number;
-  /** ytdChange as a percent of yearStartAmount. Null when the year opened at zero. */
-  ytdChangePercent: number | null;
+  /** Net change for this row's calendar year (sum of that year's monthly changes). */
+  yearIncrement: number;
+  /** This month's change as a percent of yearIncrement. Null when the year is flat. */
+  yearSharePercent: number | null;
 }
 
 export interface YearlyReportRow {
@@ -645,7 +643,7 @@ export class AssetTrackerComponent implements OnInit {
 
   exportMonthlyCsv() {
     if (!this.monthlyReport.length) return;
-    const headers = ['Month', 'Snapshots', 'Start', 'End', 'Change', 'Change %', 'YTD change', 'YTD change %', 'Best %', 'Worst %'];
+    const headers = ['Month', 'Snapshots', 'Start', 'End', 'Change', 'Change %', 'Of year %', 'Year increment', 'Best %', 'Worst %'];
     const lines = this.monthlyReport.map((m) => [
       m.monthLabel,
       m.snapshotCount,
@@ -653,8 +651,8 @@ export class AssetTrackerComponent implements OnInit {
       m.endAmount.toFixed(2),
       m.change.toFixed(2),
       m.changePercent.toFixed(4),
-      m.ytdChange.toFixed(2),
-      m.ytdChangePercent == null ? '' : m.ytdChangePercent.toFixed(4),
+      m.yearSharePercent == null ? '' : m.yearSharePercent.toFixed(4),
+      m.yearIncrement.toFixed(2),
       m.bestPercent.toFixed(4),
       m.worstPercent.toFixed(4)
     ].join(','));
@@ -1584,31 +1582,30 @@ export class AssetTrackerComponent implements OnInit {
       };
     });
 
-    const yearStartByYear = new Map<string, number>();
+    const yearIncrementByYear = new Map<string, number>();
     for (const row of chronological) {
       const year = row.monthKey.slice(0, 4);
-      if (!yearStartByYear.has(year)) {
-        yearStartByYear.set(year, row.startAmount);
-      }
+      yearIncrementByYear.set(year, (yearIncrementByYear.get(year) ?? 0) + row.change);
     }
 
     this.monthlyReport = chronological.map((row) => {
-      const yearStartAmount = yearStartByYear.get(row.monthKey.slice(0, 4)) ?? row.startAmount;
-      const ytdChange = row.endAmount - yearStartAmount;
-      const ytdChangePercent = yearStartAmount !== 0 ? (ytdChange / yearStartAmount) * 100 : null;
-      return { ...row, yearStartAmount, ytdChange, ytdChangePercent };
+      const yearIncrement = yearIncrementByYear.get(row.monthKey.slice(0, 4)) ?? 0;
+      const yearSharePercent = Math.abs(yearIncrement) >= 0.005
+        ? (row.change / yearIncrement) * 100
+        : null;
+      return { ...row, yearIncrement, yearSharePercent };
     }).reverse();
   }
 
-  ytdTitle(row: MonthlyReportRow): string {
+  yearShareTitle(row: MonthlyReportRow): string {
     const year = row.monthKey.slice(0, 4);
-    const opened = this.formatFullInr(row.yearStartAmount);
-    const amount = this.formatSignedAmount(row.ytdChange);
-    if (row.ytdChangePercent == null) {
-      return `${year} opened at ${opened}. Year-to-date change through ${row.monthLabel} is ${amount}.`;
+    const total = this.formatSignedAmount(row.yearIncrement);
+    const amount = this.formatSignedAmount(row.change);
+    if (row.yearSharePercent == null) {
+      return `${year} total increment is ${total}, so a share percent is not shown.`;
     }
-    const sign = row.ytdChangePercent > 0 ? '+' : '';
-    return `${year} opened at ${opened}. Through ${row.monthLabel}: ${amount} (${sign}${row.ytdChangePercent.toFixed(2)}%).`;
+    const sign = row.yearSharePercent > 0 ? '+' : '';
+    return `${amount} is ${sign}${row.yearSharePercent.toFixed(2)}% of ${year}'s total increment (${total}).`;
   }
 
   /** Year return = prior Dec 31 book → this year-end book (latest day if year is open). */

@@ -803,7 +803,7 @@
       <div class="table-header">
         <div>
           <h3>Monthly Performance Report</h3>
-          <p class="chart-hint">Previous month-end vs this month-end book. YTD is the change from the start of that year through this month. Click Change to see which holdings moved.</p>
+          <p class="chart-hint">Previous month-end vs this month-end book. Of year is this month's change as a share of that year's total increment (₹20 L of a ₹100 L year is +20%). Click Change to see which holdings moved.</p>
         </div>
         <button type="button" class="sort-btn" (click)="exportMonthlyCsv()">Export monthly CSV</button>
       </div>
@@ -817,7 +817,7 @@
               <th class="num">End</th>
               <th class="num">Change</th>
               <th class="num">Change %</th>
-              <th class="num" title="Change amount and percent from the start of that year through this month">YTD</th>
+              <th class="num" title="This month's change as a share of that year's total increment. ₹20 L of a ₹100 L year is +20%.">Of year</th>
               <th class="num">Best %</th>
               <th class="num">Worst %</th>
             </tr>
@@ -854,21 +854,21 @@
                   {{ isPositive(m.changePercent) ? '+' : '' }}{{ m.changePercent | number:'1.2-2' }}%
                 </button>
               </td>
-              <td class="num ytd-cell" [title]="ytdTitle(m)">
+              <td class="num year-share-cell" [title]="yearShareTitle(m)">
                 <span
-                  class="ytd-amt"
-                  [class.positive]="isPositive(m.ytdChange)"
-                  [class.negative]="isNegative(m.ytdChange)">
-                  {{ formatSignedAmount(m.ytdChange) }}
+                  class="year-share-amt"
+                  [class.positive]="isPositive(m.change)"
+                  [class.negative]="isNegative(m.change)">
+                  {{ formatSignedAmount(m.change) }}
                 </span>
                 <span
-                  class="ytd-pct"
-                  [class.positive]="m.ytdChangePercent != null && isPositive(m.ytdChangePercent)"
-                  [class.negative]="m.ytdChangePercent != null && isNegative(m.ytdChangePercent)">
-                  <ng-container *ngIf="m.ytdChangePercent != null; else flatYtd">
-                    {{ isPositive(m.ytdChangePercent) ? '+' : '' }}{{ m.ytdChangePercent | number:'1.2-2' }}%
+                  class="year-share-pct"
+                  [class.positive]="isPositive(m.yearSharePercent)"
+                  [class.negative]="isNegative(m.yearSharePercent)">
+                  <ng-container *ngIf="m.yearSharePercent != null; else flatYearShare">
+                    {{ isPositive(m.yearSharePercent) ? '+' : '' }}{{ m.yearSharePercent | number:'1.2-2' }}%
                   </ng-container>
-                  <ng-template #flatYtd>—</ng-template>
+                  <ng-template #flatYearShare>—</ng-template>
                 </span>
               </td>
               <td class="num positive">{{ m.bestPercent | number:'1.2-2' }}%</td>

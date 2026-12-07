@@ -866,16 +866,16 @@
   color: var(--app-muted);
 }
 
-.ytd-cell {
+.year-share-cell {
   white-space: nowrap;
 }
 
-.ytd-amt {
+.year-share-amt {
   font-weight: 700;
   margin-right: 8px;
 }
 
-.ytd-pct {
+.year-share-pct {
   font-weight: 600;
   font-size: 0.78rem;
 }
