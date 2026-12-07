@@ -78,8 +78,11 @@ jobs:
             case "$key" in
               DA_HOST|DA_USER|DA_LOGIN_KEY|DA_PORT|DA_FE_PATH|DA_BE_PATH|DA_URL|DA_APP_DOMAIN|DA_APP_ROOT|DA_HEALTH_URL)
                 echo "${key}=${value}" >> "$GITHUB_ENV"
-                # Register value for log masking when possible
-                echo "::add-mask::${value}"
+                # Mask the FTP password only. Masking DA_HEALTH_URL hides the
+                # URL in the health-check log, which made this 404 undebuggable.
+                if [ "$key" = "DA_LOGIN_KEY" ]; then
+                  echo "::add-mask::${value}"
+                fi
                 ;;
               *)
                 echo "::warning::Ignoring unknown key: ${key}"
@@ -222,22 +225,45 @@ jobs:
       - name: Health check
         run: |
           set -euo pipefail
-          URL="${DA_HEALTH_URL:-https://patilweb.com/api/v2/api/health}"
-          echo "Waiting for ${URL} …"
+          # Always probe the live Node route. A stale DA_HEALTH_URL is tried
+          # as well, but it must not be the only target: while Passenger is
+          # restarting, Apache serves the PatilWeb marketing page as HTTP 404.
+          CANONICAL="https://patilweb.com/api/v2/api/health"
+          EXTRA="${DA_HEALTH_URL:-}"
+          URLS=("$CANONICAL")
+          if [ -n "$EXTRA" ] && [ "$EXTRA" != "$CANONICAL" ]; then
+            URLS+=("$EXTRA")
+          fi
+
+          echo "Health URLs:"
+          printf '  %s\n' "${URLS[@]}"
+          echo "Waiting for Passenger to finish restarting…"
+          sleep 20
+
           BODY="$(mktemp)"
-          for i in 1 2 3 4 5 6; do
-            CODE="$(curl -sS -o "$BODY" -w "%{http_code}" --max-time 20 "$URL" || true)"
-            if [ "$CODE" = "200" ] && grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"' "$BODY"; then
-              cat "$BODY"
-              echo
-              echo "Health OK"
-              exit 0
-            fi
-            echo "Attempt ${i} returned HTTP ${CODE}; sleeping 10s…"
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+            for URL in "${URLS[@]}"; do
+              CODE="$(curl -sS -o "$BODY" -w "%{http_code}" --max-time 45 \
+                -H "Accept: application/json" \
+                -A "portfolio-deploy-healthcheck" \
+                "$URL" || true)"
+              if [ "$CODE" = "200" ] && grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"' "$BODY"; then
+                echo "Health OK (${URL})"
+                cat "$BODY"
+                echo
+                exit 0
+              fi
+              NOTE="not Node health JSON"
+              if grep -qi "<title>PatilWeb" "$BODY" 2>/dev/null; then
+                NOTE="main site HTML — Node app not mounted yet"
+              fi
+              echo "Attempt ${i}: ${URL} -> HTTP ${CODE} (${NOTE})"
+            done
             sleep 10
           done
+
           echo "Last response:"
           head -c 400 "$BODY" || true
           echo
-          echo "::error::Health check failed. ${URL} must return JSON from the Node app. Set the DirectAdmin Application URL to api/v2 and keep RewriteRule ^api(?:/|$) - [L] above the SPA fallback in public_html/.htaccess."
+          echo "::error::Health check failed. ${CANONICAL} did not return {\"status\":\"ok\"}. A PatilWeb HTML 404 means Passenger had not mounted api/v2 yet."
           exit 1
