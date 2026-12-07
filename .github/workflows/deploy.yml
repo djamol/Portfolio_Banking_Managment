@@ -14,7 +14,7 @@
 #   DA_BE_PATH=/api2/v8
 #   DA_URL=https://us4.limitlesshost.us:2222
 #   DA_APP_DOMAIN=patilweb.com
-#   DA_HEALTH_URL=https://patilweb.com/v1/api/health
+#   DA_HEALTH_URL=https://patilweb.com/api/v2/api/health
 #
 # DA_HOST must be the server hostname (us4.limitlesshost.us), NOT patilweb.com
 # (Cloudflare proxies HTTP only — FTP to the CDN IP times out).
@@ -92,7 +92,7 @@ jobs:
             echo "DA_PORT=21" >> "$GITHUB_ENV"
           fi
           if ! grep -q "^DA_HEALTH_URL=" "$GITHUB_ENV"; then
-            echo "DA_HEALTH_URL=https://patilweb.com/v1/api/health" >> "$GITHUB_ENV"
+            echo "DA_HEALTH_URL=https://patilweb.com/api/v2/api/health" >> "$GITHUB_ENV"
           fi
 
           required=(DA_HOST DA_USER DA_LOGIN_KEY DA_FE_PATH DA_BE_PATH)
@@ -222,7 +222,7 @@ jobs:
       - name: Health check
         run: |
           set -euo pipefail
-          URL="${DA_HEALTH_URL:-https://patilweb.com/v1/api/health}"
+          URL="${DA_HEALTH_URL:-https://patilweb.com/api/v2/api/health}"
           echo "Waiting for ${URL} …"
           BODY="$(mktemp)"
           for i in 1 2 3 4 5 6; do
@@ -239,5 +239,5 @@ jobs:
           echo "Last response:"
           head -c 400 "$BODY" || true
           echo
-          echo "::error::Health check failed. ${URL} must return JSON from the Node app. If the body is the PatilWeb marketing page, nginx or the domain rewrite is only passing /v1 itself to Passenger. In DirectAdmin → Custom HTTPD → nginx, proxy the whole prefix to the app port (Passenger log shows the port, often 8090): location ^~ /v1/ { proxy_pass http://127.0.0.1:8090; proxy_set_header Host \$host; proxy_set_header X-Forwarded-Proto \$scheme; proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for; }"
+          echo "::error::Health check failed. ${URL} must return JSON from the Node app. Set the DirectAdmin Application URL to api/v2 and keep RewriteRule ^api(?:/|$) - [L] above the SPA fallback in public_html/.htaccess."
           exit 1

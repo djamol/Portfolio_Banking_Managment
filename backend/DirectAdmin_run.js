@@ -27,9 +27,9 @@ const fdAnalyticsRoutes = require('./routes/fd-analytics');
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
-// Application URL in the Node.js selector (e.g. /v1). Passenger may forward
+// Application URL in the Node.js selector (api/v2). Passenger may forward
 // that prefix or strip it. Requests are normalized to the router root either way.
-const BASE_PATH = String(process.env.PASSENGER_BASE_URI || process.env.BASE_PATH || '/v1').replace(/\/$/, '') || '';
+const BASE_PATH = String(process.env.PASSENGER_BASE_URI || process.env.BASE_PATH || '/api/v2').replace(/\/$/, '') || '';
 const publicPath = path.join(__dirname, 'public');
 const hasFrontend = fs.existsSync(path.join(publicPath, 'index.html'));
 
