@@ -638,6 +638,56 @@ async function listAllMutualFundNavSnapshots(from, to) {
   return rows;
 }
 
+/**
+ * Value series for MF/ETF fund-analytics when mutual_fund_nav_history is empty
+ * or sparse. Prefer rows that still carry units/NAV; otherwise use amount.
+ */
+async function listFundValueHistorySnapshots(from, to) {
+  const pool = getPool();
+  let sql = `
+    SELECT
+      h.investment_id,
+      DATE(h.change_date) AS snapshot_date,
+      DATE(h.change_date) AS nav_date,
+      h.units,
+      h.nav_price,
+      h.amount AS value,
+      'investment_history' AS source
+    FROM investment_history h
+    INNER JOIN investments i ON i.id = h.investment_id
+    WHERE i.investment_type IN ('Mutual Fund', 'ETF')
+      AND h.amount IS NOT NULL
+      AND h.amount > 0
+  `;
+  const params = [];
+  if (from) { sql += ' AND DATE(h.change_date) >= ?'; params.push(from); }
+  if (to) { sql += ' AND DATE(h.change_date) <= ?'; params.push(to); }
+  sql += ' ORDER BY h.investment_id ASC, h.change_date ASC, h.id ASC';
+  const [rows] = await pool.query(sql, params);
+  return rows.map((row) => {
+    const value = Number(row.value) || 0;
+    let units = Number(row.units);
+    let nav = Number(row.nav_price);
+    if (!(units > 0) || !(nav > 0)) {
+      if (units > 0 && value > 0) nav = value / units;
+      else if (nav > 0 && value > 0) units = value / nav;
+      else {
+        units = 1;
+        nav = value;
+      }
+    }
+    return {
+      investment_id: Number(row.investment_id),
+      snapshot_date: row.snapshot_date,
+      nav_date: row.nav_date,
+      units,
+      nav_price: nav,
+      value,
+      source: row.source
+    };
+  });
+}
+
 async function getAllTransactions() {
   const pool = getPool();
   const [rows] = await pool.query(
@@ -683,6 +733,7 @@ module.exports = {
   saveMutualFundNavSnapshot,
   listMutualFundNavSnapshots,
   listAllMutualFundNavSnapshots,
+  listFundValueHistorySnapshots,
   getAllTransactions,
   setInvestmentValuation,
   VALID_TXN_TYPES

@@ -86,8 +86,10 @@
   <div class="alert error" *ngIf="error">{{ error }}</div>
   <div class="alert info" *ngIf="loading">Crunching NAV history…</div>
   <div class="alert info" *ngIf="!loading && data && !data.summary.snapshot_days">
-    No NAV snapshots found for this range. Use <a routerLink="/mutual-fund-history">Mutual Fund NAV History</a>
-    to fetch and save NAV history first.
+    No value history found for this range. Try <button type="button" class="linkish" (click)="applyQuickRange('all')">All</button>
+    or a wider date range, or use
+    <a routerLink="/mutual-fund-history">Mutual Fund NAV History</a>
+    to fetch daily NAVs.
   </div>
 
   <ng-container *ngIf="data as report">
@@ -202,9 +204,12 @@
     <section *ngIf="activeTab === 'overview'" class="panel-grid">
       <div class="card chart-card wide">
         <h3>Portfolio value</h3>
-        <div class="chart-box">
+        <div class="chart-box" *ngIf="report.summary.snapshot_days; else emptyValueChart">
           <canvas baseChart type="line" [data]="valueChartData" [options]="currencyLineOptions"></canvas>
         </div>
+        <ng-template #emptyValueChart>
+          <div class="chart-empty">No series points in this range yet.</div>
+        </ng-template>
       </div>
       <div class="card chart-card">
         <h3>Indexed performance (base 100)</h3>

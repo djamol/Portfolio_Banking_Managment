@@ -703,14 +703,41 @@ function buildBenchmark(benchmarkId, seriesByFund, meta, portfolioSeries, portfo
 }
 
 /**
+ * Prefer official mutual_fund_nav_history rows; fill gaps from investment_history
+ * so charts still render when NAV snapshots were never fetched for the range.
+ */
+function mergeFundSnapshots(navSnapshots = [], historySnapshots = []) {
+  const byKey = new Map();
+  for (const row of historySnapshots) {
+    const id = Number(row.investment_id);
+    const date = toIsoDate(row.snapshot_date);
+    if (!id || !date) continue;
+    byKey.set(`${id}|${date}`, row);
+  }
+  for (const row of navSnapshots) {
+    const id = Number(row.investment_id);
+    const date = toIsoDate(row.snapshot_date);
+    if (!id || !date) continue;
+    byKey.set(`${id}|${date}`, row);
+  }
+  return [...byKey.values()].sort((a, b) => {
+    const idDiff = Number(a.investment_id) - Number(b.investment_id);
+    if (idDiff !== 0) return idDiff;
+    return String(a.snapshot_date).localeCompare(String(b.snapshot_date));
+  });
+}
+
+/**
  * @param {object} input
  * @param {object[]} input.investments  live investment rows (any type)
  * @param {object[]} input.snapshots    mutual_fund_nav_history rows
+ * @param {object[]} [input.historySnapshots] investment_history fallback rows
  * @param {object[]} [input.transactions] investment_transactions rows, used for XIRR
  */
 function buildFundAnalytics({
   investments,
   snapshots,
+  historySnapshots = [],
   transactions = [],
   from,
   to,
@@ -744,7 +771,8 @@ function buildFundAnalytics({
   });
 
   const allowedIds = new Set(selected.map((row) => Number(row.id)));
-  const seriesByFund = buildSeriesByFund(snapshots, allowedIds);
+  const mergedSnapshots = mergeFundSnapshots(snapshots, historySnapshots);
+  const seriesByFund = buildSeriesByFund(mergedSnapshots, allowedIds);
   const meta = new Map(selected.map((row) => [Number(row.id), {
     name: fundLabel(row),
     investment_type: row.investment_type,
@@ -940,4 +968,4 @@ function buildFundAnalytics({
   };
 }
 
-module.exports = { buildFundAnalytics, HOLDING_TYPES, PERIODS };
+module.exports = { buildFundAnalytics, mergeFundSnapshots, HOLDING_TYPES, PERIODS };

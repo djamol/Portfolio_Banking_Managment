@@ -513,9 +513,6 @@ export class FundAnalyticsComponent implements OnInit {
     if (!prefs) return false;
 
     this.period = prefs.period || this.period;
-    this.activeRange = prefs.activeRange || this.activeRange;
-    this.from = prefs.from || '';
-    this.to = prefs.to || '';
     this.selectedTypes = prefs.types || [];
     this.selectedPlatforms = prefs.platforms || [];
     this.selectedCategories = prefs.categories || [];
@@ -523,7 +520,20 @@ export class FundAnalyticsComponent implements OnInit {
     this.riskFreePct = prefs.riskFreePct ?? this.riskFreePct;
     this.benchmarkId = prefs.benchmarkId ?? null;
     this.activeTab = prefs.activeTab || this.activeTab;
-    return Boolean(this.from || this.to || this.activeRange === 'all');
+
+    const rangeId = prefs.activeRange || '1y';
+    // Named quick ranges must recompute from today. Keeping stale absolute
+    // from/to (e.g. a year-old 1Y window) can exclude every NAV / history point
+    // and blank the charts even though holdings still load.
+    if (rangeId !== 'custom' && this.quickRanges.some((range) => range.id === rangeId)) {
+      this.applyQuickRange(rangeId, false);
+      return true;
+    }
+
+    this.activeRange = 'custom';
+    this.from = prefs.from || '';
+    this.to = prefs.to || '';
+    return Boolean(this.from || this.to);
   }
 
   private buildCharts(): void {

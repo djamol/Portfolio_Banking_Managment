@@ -61,9 +61,12 @@ router.get('/', async (req, res) => {
   }
 
   try {
-    const [investments, snapshots, transactions] = await Promise.all([
+    const [investments, snapshots, historySnapshots, transactions] = await Promise.all([
       store.getAllInvestments(),
       store.listAllMutualFundNavSnapshots(from || null, to || null),
+      Promise.resolve()
+        .then(() => store.listFundValueHistorySnapshots(from || null, to || null))
+        .catch(() => []),
       Promise.resolve().then(() => store.getAllTransactions()).catch(() => [])
     ]);
 
@@ -71,6 +74,7 @@ router.get('/', async (req, res) => {
     const data = buildFundAnalytics({
       investments,
       snapshots,
+      historySnapshots,
       transactions,
       from: from || null,
       to: to || null,

@@ -810,6 +810,7 @@ module.exports = {
   },
   listMutualFundNavSnapshots: mutualFundNavStore.listSnapshots,
   listAllMutualFundNavSnapshots: mutualFundNavStore.listAllSnapshots,
+  listFundValueHistorySnapshots: mutualFundNavStore.listFundValueHistorySnapshots,
   getAllTransactions,
   setInvestmentValuation,
   VALID_TXN_TYPES

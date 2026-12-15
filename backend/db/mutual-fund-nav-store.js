@@ -43,4 +43,47 @@ async function listAllSnapshots(from, to) {
     .find(filter).sort({ investment_id: 1, snapshot_date: 1 }).toArray()).map(formatSnapshot);
 }
 
-module.exports = { saveSnapshot, listSnapshots, listAllSnapshots };
+async function listFundValueHistorySnapshots(from, to) {
+  const dateFilter = {};
+  if (from) dateFilter.$gte = from;
+  if (to) dateFilter.$lte = to;
+  const investments = await getDb().collection('investments')
+    .find({ investment_type: { $in: ['Mutual Fund', 'ETF'] } })
+    .project({ id: 1 })
+    .toArray();
+  const ids = investments.map((row) => Number(row.id)).filter(Number.isFinite);
+  if (!ids.length) return [];
+
+  const historyFilter = { investment_id: { $in: ids }, amount: { $gt: 0 } };
+  if (from || to) historyFilter.change_date = dateFilter;
+  const rows = await getDb().collection('investment_history')
+    .find(historyFilter)
+    .sort({ investment_id: 1, change_date: 1, id: 1 })
+    .toArray();
+
+  return rows.map((row) => {
+    const value = Number(row.amount) || 0;
+    let units = Number(row.units);
+    let nav = Number(row.nav_price);
+    const snapshotDate = String(row.change_date || '').slice(0, 10);
+    if (!(units > 0) || !(nav > 0)) {
+      if (units > 0 && value > 0) nav = value / units;
+      else if (nav > 0 && value > 0) units = value / nav;
+      else {
+        units = 1;
+        nav = value;
+      }
+    }
+    return {
+      investment_id: Number(row.investment_id),
+      snapshot_date: snapshotDate,
+      nav_date: snapshotDate,
+      units,
+      nav_price: nav,
+      value,
+      source: 'investment_history'
+    };
+  }).filter((row) => row.snapshot_date && row.nav_price > 0);
+}
+
+module.exports = { saveSnapshot, listSnapshots, listAllSnapshots, listFundValueHistorySnapshots };
