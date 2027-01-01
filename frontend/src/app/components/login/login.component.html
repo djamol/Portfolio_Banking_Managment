@@ -3,6 +3,13 @@
     <h2>Investment Tracker Login</h2>
     
     <form (ngSubmit)="login()" #loginForm="ngForm">
+      <div class="form-group" *ngIf="isAndroid">
+        <label for="androidApiDomain">Backend API URL:</label>
+        <input type="url" id="androidApiDomain" name="androidApiDomain" class="form-control"
+          [(ngModel)]="apiDomain" (blur)="onApiDomainBlur()"
+          placeholder="https://patilweb.com/api/v2" autocomplete="url" required>
+        <small class="form-text">Use HTTPS and include the server's base path, without the final /api/health. Sign out to change the server.</small>
+      </div>
       <div class="form-group" *ngIf="!isAndroid">
         <label [attr.for]="apiBackendUrls.length ? 'apiBackend' : 'apiDomain'">Backend API URL:</label>
         <select *ngIf="apiBackendUrls.length" id="apiBackend" name="apiBackend" class="form-control" [(ngModel)]="selectedApiOption" (ngModelChange)="onApiOptionChange()" aria-label="Backend API URL">

@@ -20,10 +20,19 @@ function load(platform, origin, stored) {
   return exports;
 }
 
-test('Android always targets the deployed backend, including the proxy path', () => {
+test('Android defaults to the deployed backend and ignores an insecure saved URL', () => {
   const api = load('android', 'https://localhost', 'http://localhost:3000');
   assert.equal(api.defaultApiDomain(), 'https://patilweb.com/api/v2');
   assert.equal(api.getApiBaseUrl(), 'https://patilweb.com/api/v2/api');
+});
+
+test('Android uses the saved HTTPS backend including its base path', () => {
+  const api = load('android', 'https://localhost', 'https://example.com/v3/');
+  assert.equal(api.getApiBaseUrl(), 'https://example.com/v3/api');
+  assert.equal(api.normalizeApiDomain('https://localhost:4200/'), 'https://localhost:4200');
+  for (const invalid of ['http://example.com', 'https://user:pass@example.com', 'https://example.com/?q=1', 'https://example.com/#fragment', 'not-a-url']) {
+    assert.equal(api.isValidAndroidApiDomain(invalid), false);
+  }
 });
 
 test('web URL selection remains unchanged', () => {

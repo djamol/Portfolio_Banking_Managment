@@ -7,6 +7,16 @@ export function isAndroidApp(): boolean {
   return Capacitor.getPlatform() === 'android';
 }
 
+/** Android only permits HTTPS URLs without embedded credentials or query parameters. */
+export function isValidAndroidApiDomain(domain: string): boolean {
+  try {
+    const url = new URL(domain.trim());
+    return url.protocol === 'https:' && !!url.hostname && !url.username && !url.password && !url.search && !url.hash;
+  } catch {
+    return false;
+  }
+}
+
 /** ng serve (and similar) is not the API — point at the Express backend instead. */
 function isFrontendDevOrigin(origin: string): boolean {
   try {
@@ -42,16 +52,15 @@ export function normalizeApiDomain(domain: string): string {
 
   normalized = normalized.replace(/\/+$/, '');
   // Stale save from when the login form defaulted to window.location.origin on ng serve.
-  if (isFrontendDevOrigin(normalized)) {
+  if (!isAndroidApp() && isFrontendDevOrigin(normalized)) {
     return LOCAL_API_DEFAULT;
   }
   return normalized;
 }
 
 export function getApiDomain(): string {
-  if (isAndroidApp()) return ANDROID_API_DOMAIN;
   const stored = localStorage.getItem('apiDomain');
-  if (stored) {
+  if (stored && (!isAndroidApp() || isValidAndroidApiDomain(stored))) {
     return normalizeApiDomain(stored);
   }
   return defaultApiDomain();

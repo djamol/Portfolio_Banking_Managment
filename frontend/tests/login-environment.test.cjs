@@ -17,6 +17,7 @@ const modules = {
   '../../utils/api-url.util': {
     defaultApiDomain: () => android ? 'https://patilweb.com/api/v2' : 'http://localhost:3000',
     isAndroidApp: () => android,
+    isValidAndroidApiDomain: (url) => /^https:\/\/[^/?#@]+(?:\/[^?#]*)?$/.test(url.trim()),
     normalizeApiDomain: (url) => url.trim().replace(/\/+$/, '')
   },
   '../../utils/storage-crypto.util': { decryptJson: async () => null, encryptJson: async () => 'encrypted' },
@@ -25,7 +26,7 @@ const modules = {
 vm.runInNewContext(compiled, { exports: exportsObject, require: (name) => modules[name] || {}, localStorage: storage, setTimeout, clearTimeout });
 const LoginComponent = exportsObject.LoginComponent;
 
-function makeComponent(remembered = null, localUrls = [], offline = false) {
+function makeComponent(remembered = null, localUrls = [], offline = false, savedApi = null) {
   const requests = [];
   const http = {
     get: (url) => {
@@ -41,7 +42,7 @@ function makeComponent(remembered = null, localUrls = [], offline = false) {
     },
     post: (url, body) => { requests.push(['post', url, body]); return Promise.resolve({ success: true }); }
   };
-  const auth = { loadRememberCredentials: async () => remembered, isAuthenticated: () => false };
+  const auth = { loadRememberCredentials: async () => remembered, isAuthenticated: () => false, getApiDomain: () => savedApi };
   return { component: new LoginComponent(http, { navigate: () => {} }, auth), requests };
 }
 
@@ -77,17 +78,37 @@ test('shows local backend options and retains custom entry when backend is offli
   assert.equal(component.selectedApiOption, 'custom');
 });
 
-test('Android uses the deployed API and does not discover or change the server database', async () => {
+test('Android restores the chosen server without discovering or changing its database', async () => {
   android = true;
   try {
-    const { component, requests } = makeComponent({ username: 'user', password: 'pass', apiDomain: 'http://other' }, ['http://other']);
+    const { component, requests } = makeComponent(null, ['http://other'], false, 'https://example.com/v3/');
     await component.ngOnInit();
-    assert.equal(component.apiDomain, 'https://patilweb.com/api/v2');
+    assert.equal(component.apiDomain, 'https://example.com/v3');
     assert.equal(component.rememberMe, false);
     assert.equal(component.selectedDbPreset, 'server');
-    assert.deepEqual(requests.map((request) => request[1]), ['https://patilweb.com/api/v2/api/config']);
+    assert.deepEqual(requests.map((request) => request[1]), ['https://example.com/v3/api/config']);
     await component.applyDatabaseConfig();
     assert.equal(requests.filter(([method]) => method === 'post').length, 0);
+  } finally {
+    android = false;
+  }
+});
+
+test('Android submits the entered backend and rejects insecure URLs', () => {
+  android = true;
+  try {
+    const { component } = makeComponent();
+    const calls = [];
+    component.authService.loginRemote = (...args) => { calls.push(args); return { subscribe: () => {} }; };
+    component.username = 'user';
+    component.password = 'password';
+    component.apiDomain = 'http://example.com';
+    component.login();
+    assert.match(component.errorMessage, /valid HTTPS/);
+    assert.equal(calls.length, 0);
+    component.apiDomain = 'https://example.com/v3/';
+    component.login();
+    assert.equal(calls[0][2], 'https://example.com/v3');
   } finally {
     android = false;
   }

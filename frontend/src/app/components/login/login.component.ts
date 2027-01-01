@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../services/auth.service';
-import { defaultApiDomain, isAndroidApp, normalizeApiDomain } from '../../utils/api-url.util';
+import { defaultApiDomain, isAndroidApp, isValidAndroidApiDomain, normalizeApiDomain } from '../../utils/api-url.util';
 import { decryptJson, encryptJson } from '../../utils/storage-crypto.util';
 import { firstValueFrom } from 'rxjs';
 
@@ -62,6 +62,8 @@ export class LoginComponent implements OnInit {
         this.router.navigate(['/dashboard']);
         return;
       }
+      const savedApi = this.authService.getApiDomain();
+      if (savedApi && isValidAndroidApiDomain(savedApi)) this.apiDomain = normalizeApiDomain(savedApi);
       await this.loadDatabaseConfig();
       return;
     }
@@ -106,6 +108,12 @@ export class LoginComponent implements OnInit {
   onApiDomainBlur() {
     this.selectedDbPreset = 'server';
     this.showAdvancedDb = false;
+    if (this.isAndroid && !isValidAndroidApiDomain(this.apiDomain)) {
+      this.errorMessage = 'Enter a valid HTTPS backend URL without credentials, query, or fragment.';
+      this.loadingDbConfig = false;
+      return;
+    }
+    if (this.isAndroid) this.errorMessage = '';
     this.loadDatabaseConfig();
   }
 
@@ -210,7 +218,11 @@ export class LoginComponent implements OnInit {
   login() {
     this.loading = true;
     this.errorMessage = '';
-    if (this.isAndroid) this.apiDomain = defaultApiDomain();
+    if (this.isAndroid && !isValidAndroidApiDomain(this.apiDomain)) {
+      this.errorMessage = 'Enter a valid HTTPS backend URL without credentials, query, or fragment.';
+      this.loading = false;
+      return;
+    }
     this.apiDomain = normalizeApiDomain(this.apiDomain);
 
     if (this.selectedDbPreset === 'custom' && !this.dbHost?.trim()) {
@@ -233,7 +245,7 @@ export class LoginComponent implements OnInit {
             .then(() => this.applyDatabaseConfig())
             .then(async () => {
               localStorage.setItem('dbPreset', this.selectedDbPreset);
-              await this.persistCustomDbConfig();
+              if (!this.isAndroid) await this.persistCustomDbConfig();
               this.router.navigate(['/dashboard']);
             })
             .catch((err: Error) => {

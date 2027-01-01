@@ -73,8 +73,11 @@ The frontend will be available at `http://localhost:4200`
 
 ## Android testing app
 
-The Android project wraps the existing Angular frontend with Capacitor. It connects to
+The Android project wraps the existing Angular frontend with Capacitor. It defaults to
 `https://patilweb.com/api/v2` (health check: `https://patilweb.com/api/v2/api/health`).
+The backend URL can be changed on the Android login screen (sign out first). Enter an
+HTTPS URL including any deployment base path, but without the final `/api/health`.
+The chosen URL is saved after a successful login.
 It uses the deployed server's database and existing login credentials; it does not
 install or deploy a backend. Android uses HTTPS and native HTTP for the server's
 cookie-based session. The Android login does not save the password or offer database
