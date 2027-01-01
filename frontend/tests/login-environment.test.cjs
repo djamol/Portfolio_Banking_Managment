@@ -11,10 +11,12 @@ const compiled = typescript.transpileModule(source, {
 }).outputText;
 const exportsObject = {};
 const storage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+let android = false;
 const modules = {
   '@angular/core': { Component: () => (target) => target },
   '../../utils/api-url.util': {
-    defaultApiDomain: () => 'http://localhost:3000',
+    defaultApiDomain: () => android ? 'https://patilweb.com/api/v2' : 'http://localhost:3000',
+    isAndroidApp: () => android,
     normalizeApiDomain: (url) => url.trim().replace(/\/+$/, '')
   },
   '../../utils/storage-crypto.util': { decryptJson: async () => null, encryptJson: async () => 'encrypted' },
@@ -73,4 +75,20 @@ test('shows local backend options and retains custom entry when backend is offli
   component.selectedApiOption = 'custom';
   component.onApiOptionChange();
   assert.equal(component.selectedApiOption, 'custom');
+});
+
+test('Android uses the deployed API and does not discover or change the server database', async () => {
+  android = true;
+  try {
+    const { component, requests } = makeComponent({ username: 'user', password: 'pass', apiDomain: 'http://other' }, ['http://other']);
+    await component.ngOnInit();
+    assert.equal(component.apiDomain, 'https://patilweb.com/api/v2');
+    assert.equal(component.rememberMe, false);
+    assert.equal(component.selectedDbPreset, 'server');
+    assert.deepEqual(requests.map((request) => request[1]), ['https://patilweb.com/api/v2/api/config']);
+    await component.applyDatabaseConfig();
+    assert.equal(requests.filter(([method]) => method === 'post').length, 0);
+  } finally {
+    android = false;
+  }
 });

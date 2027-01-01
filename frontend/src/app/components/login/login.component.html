@@ -3,7 +3,7 @@
     <h2>Investment Tracker Login</h2>
     
     <form (ngSubmit)="login()" #loginForm="ngForm">
-      <div class="form-group">
+      <div class="form-group" *ngIf="!isAndroid">
         <label [attr.for]="apiBackendUrls.length ? 'apiBackend' : 'apiDomain'">Backend API URL:</label>
         <select *ngIf="apiBackendUrls.length" id="apiBackend" name="apiBackend" class="form-control" [(ngModel)]="selectedApiOption" (ngModelChange)="onApiOptionChange()" aria-label="Backend API URL">
           <option *ngFor="let url of apiBackendUrls" [value]="url">{{ url }}</option>
@@ -22,7 +22,7 @@
         <small class="form-text" *ngIf="!apiBackendUrls.length || selectedApiOption === 'custom'">Include <code>http://</code> or <code>https://</code> and the port when required.</small>
       </div>
 
-      <div class="form-group" *ngIf="dbType !== 'mongodb'">
+      <div class="form-group" *ngIf="!isAndroid && dbType !== 'mongodb'">
         <label>Database server:</label>
         <div class="db-preset-list" *ngIf="databasePresets.length; else dbFallback">
           <label class="db-preset-option" [class.selected]="selectedDbPreset === 'server'">
@@ -163,7 +163,7 @@
           required>
       </div>
 
-      <div class="form-group remember-row">
+      <div class="form-group remember-row" *ngIf="!isAndroid">
         <label class="remember-label">
           <input
             type="checkbox"
@@ -187,7 +187,7 @@
       </button>
     </form>
     
-    <div class="login-info">
+    <div class="login-info" *ngIf="!isAndroid">
       <p><strong>Credentials:</strong></p>
       <p>Username: <code>amol</code> (or <code>APP_USER</code> from server <code>.env</code>)</p>
       <p>Password: <code>admin</code> (or <code>APP_PASSWORD</code> / hash from <code>.env</code>)</p>

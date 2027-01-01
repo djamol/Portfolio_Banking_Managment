@@ -1,4 +1,11 @@
+import { Capacitor } from '@capacitor/core';
+
 const LOCAL_API_DEFAULT = 'http://localhost:3000';
+export const ANDROID_API_DOMAIN = 'https://patilweb.com/api/v2';
+
+export function isAndroidApp(): boolean {
+  return Capacitor.getPlatform() === 'android';
+}
 
 /** ng serve (and similar) is not the API — point at the Express backend instead. */
 function isFrontendDevOrigin(origin: string): boolean {
@@ -13,6 +20,7 @@ function isFrontendDevOrigin(origin: string): boolean {
 }
 
 export function defaultApiDomain(): string {
+  if (isAndroidApp()) return ANDROID_API_DOMAIN;
   if (typeof window !== 'undefined' && window.location?.origin) {
     if (isFrontendDevOrigin(window.location.origin)) {
       return LOCAL_API_DEFAULT;
@@ -41,6 +49,7 @@ export function normalizeApiDomain(domain: string): string {
 }
 
 export function getApiDomain(): string {
+  if (isAndroidApp()) return ANDROID_API_DOMAIN;
   const stored = localStorage.getItem('apiDomain');
   if (stored) {
     return normalizeApiDomain(stored);

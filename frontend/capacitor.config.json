@@ -1,0 +1,11 @@
+{
+  "appId": "com.patilweb.portfolio",
+  "appName": "Portfolio Manager",
+  "webDir": "dist/portfolio-frontend",
+  "loggingBehavior": "none",
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}

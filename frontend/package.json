@@ -8,12 +8,15 @@
     "dev": "ng build",
     "build2": "ng build",
     "build": "ng build --base-href /mgmt/",
+    "build:android": "ng build --base-href / && cap sync android",
+    "android:open": "cap open android",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"
   },
   "private": true,
   "dependencies": {
     "@angular/animations": "^17.0.0",
+    "@angular/cdk": "^17.3.10",
     "@angular/common": "^17.0.0",
     "@angular/compiler": "^17.0.0",
     "@angular/core": "^17.0.0",
@@ -21,17 +24,19 @@
     "@angular/platform-browser": "^17.0.0",
     "@angular/platform-browser-dynamic": "^17.0.0",
     "@angular/router": "^17.0.0",
+    "@capacitor/android": "^6.2.1",
+    "@capacitor/core": "^6.2.1",
+    "chart.js": "^4.4.0",
+    "ng2-charts": "^4.1.1",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
-    "zone.js": "~0.14.2",
-    "@angular/cdk": "^17.3.10",
-    "chart.js": "^4.4.0",
-    "ng2-charts": "^4.1.1"
+    "zone.js": "~0.14.2"
   },
   "devDependencies": {
     "@angular-devkit/build-angular": "^17.0.0",
     "@angular/cli": "^17.0.0",
     "@angular/compiler-cli": "^17.0.0",
+    "@capacitor/cli": "^6.2.1",
     "@types/node": "^20.10.0",
     "typescript": "~5.2.2"
   }

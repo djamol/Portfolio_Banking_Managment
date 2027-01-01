@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../services/auth.service';
-import { defaultApiDomain, normalizeApiDomain } from '../../utils/api-url.util';
+import { defaultApiDomain, isAndroidApp, normalizeApiDomain } from '../../utils/api-url.util';
 import { decryptJson, encryptJson } from '../../utils/storage-crypto.util';
 import { firstValueFrom } from 'rxjs';
 
@@ -26,6 +26,7 @@ const DB_CUSTOM_STORAGE_KEY = 'dbCustomConfig';
   styleUrl: './login.component.css'
 })
 export class LoginComponent implements OnInit {
+  readonly isAndroid = isAndroidApp();
   username: string = '';
   password: string = '';
   rememberMe: boolean = false;
@@ -56,6 +57,14 @@ export class LoginComponent implements OnInit {
   ) {}
 
   async ngOnInit() {
+    if (this.isAndroid) {
+      if (this.authService.isAuthenticated()) {
+        this.router.navigate(['/dashboard']);
+        return;
+      }
+      await this.loadDatabaseConfig();
+      return;
+    }
     await this.restoreCustomDbConfig();
     await this.restoreRememberedLogin();
     const hasRememberedApi = this.rememberMe;
@@ -201,6 +210,7 @@ export class LoginComponent implements OnInit {
   login() {
     this.loading = true;
     this.errorMessage = '';
+    if (this.isAndroid) this.apiDomain = defaultApiDomain();
     this.apiDomain = normalizeApiDomain(this.apiDomain);
 
     if (this.selectedDbPreset === 'custom' && !this.dbHost?.trim()) {

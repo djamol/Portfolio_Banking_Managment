@@ -71,6 +71,26 @@ npm start
 
 The frontend will be available at `http://localhost:4200`
 
+## Android testing app
+
+The Android project wraps the existing Angular frontend with Capacitor. It connects to
+`https://patilweb.com/api/v2` (health check: `https://patilweb.com/api/v2/api/health`).
+It uses the deployed server's database and existing login credentials; it does not
+install or deploy a backend. Android uses HTTPS and native HTTP for the server's
+cookie-based session. The Android login does not save the password or offer database
+switching. The existing browser build and login options are unchanged.
+
+Install Node.js, JDK 17, Android Studio, Android SDK Platform 34 and Build Tools 34.
+From the `frontend` directory, install dependencies with `npm ci`, then run
+`npm run build:android` to build the web assets and sync the Android project. Run
+`npm run android:open` to open it in Android Studio and run it on a device or emulator.
+Alternatively, run `gradlew.bat assembleDebug` from `frontend/android`; the debug APK
+is generated under `frontend/android/app/build/outputs/apk/debug/`. Re-run the Android
+build and sync after changing the frontend. A debug APK is intended for testing, not
+distribution. File import/export and session behavior should be checked on the target
+device, especially for large files. Google Drive OAuth uses a browser redirect and
+has not been adapted or verified for Android; connect Google Drive from the web app.
+
 ## API Endpoints
 
 ### Investments
